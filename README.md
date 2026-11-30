@@ -1,0 +1,212 @@
+# Ash & Hollow: Survivors
+
+A horde-survival spin-off of [Ash & Hollow](https://github.com/ManaInfectedRP/Ash-Hollow), built from the
+same sprites, items, props, music and sounds. You walk; your spells cast themselves; thousands of the dead
+come for you, steered around the graveyard by a flow field. Last until the Ashen King falls at 15:00.
+
+## Play
+
+```bash
+npm install
+npm run dev -- --port 5182   # dev server (any port works)
+npm run build                # typecheck + production build in dist/
+npm run typecheck
+```
+
+| | Keyboard | Touch |
+|---|---|---|
+| Move | WASD / arrows | drag anywhere (floating stick) |
+| Pick a level-up card | 1 – 4, or click | tap |
+| Take a chest's loot | Enter / Space, or click | tap |
+| Pause | Esc / P | ❚❚ |
+| Flow-field overlay | F | ⇶ |
+
+The title screen has:
+
+- **Heroes**: four per page, with arrows to the next four. Locked heroes are greyed out with their price.
+- **Horde size**: Horde, Legion or Apocalypse, about 5k, 10k or 15k+ enemies at once from minute 6 (hard cap 20,000).
+- **Begin the Night**: a normal run.
+- **Bloodbath**: starts at minute 6 with five spells, so you're in the full horde within a second. It's the performance stress test, and pays half gold.
+- **Shop**: spend banked gold.
+- **Toggles**: sound, music and floating damage numbers.
+
+The game plays in landscape or portrait. The shorter side of the screen is always 360 game pixels.
+
+## A run
+
+- **Spells cast themselves.** You hold 6 spells and 6 relics. Levelling up offers 3 cards, or 4 on every fifth level.
+- **Spellbooks:** each hero can only ever be offered the 8 spells in their own spellbook.
+- **Prestige:** a spell at level 8 can be prestiged. It drops back to level 1 but keeps a permanent ×1.5 damage multiplier, which stacks with every prestige. Stars show on the spell's icon.
+- **Chests** (from elites, bosses, shrines and the Gilded Wanderer) hand out 1, 3 or 5 upgrades. They never prestige a spell for you.
+- **The finale:** the Ashen King arrives at 15:00, and killing him wins the run. Past 15:00 the horde keeps getting tougher.
+- **Gold** is banked when the run ends or when you give up.
+
+### Heroes
+
+| Hero | Starts with | Bonus | Price |
+|---|---|---|---|
+| Ashen Knight | Spectral Blades | +30 max HP, +1 armor | free |
+| Ember Adept | Ember Orb | +10% might | free |
+| Frost Warden | Frost Nova | +10% area | 400 |
+| Hollow Hunter | Hunter Knives | +12% move speed | 600 |
+| Soul Pilgrim | Soul Bolt | +40% pickup range | 900 |
+| Grave Reaper | Reaper's Sweep | +20 max HP, +5% might | 1,200 |
+| Tempest Herald | Chain Lightning | +6% speed, +20% pickup range | 1,500 |
+| Ash Regent | Ashfall | −8% cooldowns | 2,000 |
+
+Each hero is an armor sheet from the platformer, holding their weapon on the original bone rig. Their
+spellbooks are in `src/game/data/characters.ts`; every spell belongs to at least three heroes.
+
+### Spells (16, eight levels each)
+
+| Spell | What it does | Spellbooks |
+|---|---|---|
+| Soul Bolt | homing bolts at the nearest foes | Adept, Hunter, Pilgrim, Reaper, Tempest |
+| Ember Orb | fireballs that burst on impact | Knight, Adept, Hunter, Regent |
+| Spectral Blades | swords orbiting close, cutting the front rank | Knight, Warden, Hunter, Reaper |
+| Aegis Ward | orbiting shields that bash enemies away and block enemy shots | Knight, Warden, Pilgrim |
+| Ashen Axes | axes that fly out and come back | Knight, Warden, Hunter, Reaper |
+| Hunter Knives | a stream of knives where you're heading | Knight, Adept, Hunter |
+| Frost Nova | a freezing blast around you | everyone but the Regent |
+| Shock Nova | lightning rings pulsing out; levels add pulse speed, damage and **spell echo** (extra rings) | Adept, Tempest, Regent |
+| Storm Call | lightning from the sky that arcs between foes | Adept, Warden, Tempest, Regent |
+| Chain Lightning | a bolt from you that bounces through up to 25 foes | Adept, Warden, Pilgrim, Tempest, Regent |
+| Ashfall | meteors crashing into the horde | Adept, Reaper, Regent |
+| Hallowed Ground | a holy aura that burns everything close | Knight, Warden, Pilgrim, Tempest, Regent |
+| Reaper's Sweep | a scythe reaping a full circle around you | Knight, Hunter, Reaper |
+| Venom Mire | poison pools that burn whoever wades through | Warden, Hunter, Pilgrim, Reaper |
+| Radiant Lance | piercing beams of light | Pilgrim, Tempest, Regent |
+| Soul Vortex | drags part of the horde in, then implodes | Pilgrim, Reaper, Tempest, Regent |
+
+Each spell has its own 16×16 pixel-art icon, drawn in code (`src/components/spellIcons.ts`). Spells were
+balanced against each other by damage share in a mixed level-8 loadout and by level-1 damage, all in
+the same simulated horde.
+
+### Relics (10)
+
+Titanite Core +10% damage · Ember Herb −7% cooldowns · Hunter Boots +8% speed · Knight's Soul +30%
+pickup range · Estus Flask +20 HP · Whale Scale +10% area · Ember Shard +1 projectile/strike (max 2) ·
+Hearth Bread +0.3 HP/s · Kite Shield +1 armor · Duelist Rapier +12% projectile speed, +10% duration.
+
+### The horde
+
+- **17 enemy types** from the platformer's sheets, including flyers that ignore walls and archers that keep their distance and shoot.
+- **Wave size:** each wave holds a target size, 160 at the start, 5,000 by minute 6 and 7,800 by minute 14, multiplied by the horde-size setting.
+- **Spawning:** enemies appear just off screen, more of them ahead of where you're walking. Enemies left far behind reappear in front of you.
+- **Golden elites** (25× HP) arrive every 55 s and drop a chest.
+- **Ember Bearer:** every 1000th spawned enemy glows ember-orange with 8× HP (at most 3 at a time). It drops the screen-clearing **Ember Shard**, the only way to get one.
+
+### Bosses
+
+Every boss slams (telegraphed red circle), charges and summons, and has a signature move of its own.
+
+| Time | Boss | HP | Signature |
+|---|---|---|---|
+| 3:00 | The Hollow Warden | 2,200 | **Quake Leap**: crouches, jumps onto your marked spot, lands with a shockwave ring |
+| 6:00 | The Bone Shepherd | 6,500 | **Bone Rain**: three waves of bones onto marks around you |
+| 7:30 | The Unblinking Eye | 9,000 | its own fight: iris follows you, gaze beam sweep, tendrils from the ground, blood volleys |
+| 9:00 | The Mire Colossus | 14,000 | **Bile Spit**: three globs that leave poison pools |
+| 12:00 | The Frost Matriarch | 24,000 | **Frozen Nova**: two frost rings; getting hit slows you |
+| 15:00 | The Ashen King | 60,000 | **Sovereign's Fall**: a meteor storm. Below half HP his fury doubles it and speeds him up |
+
+The Unblinking Eye has no sheet in the platformer, so its sprite is drawn in code (`src/game/gfx/eyeboss.ts`).
+
+### Random events
+
+One timer goes off every 40–70 s (from about 0:50) and rolls a weighted event from `EVENTS` in
+`src/game/core/Director.ts`. The same event never comes up twice in a row, and the ones marked
+one-at-a-time never overlap.
+
+| Event | |
+|---|---|
+| Encirclement | a closing double ring of the dead |
+| Wisp swarm | a river of wisps sweeping across the screen |
+| Void Portal | a purple circle spreads across the ground and pours monsters out |
+| Rift | 3–5 holes crack open around you, joined by chains that hurt to touch |
+| Bonfire Shrine (one at a time) | stand in its circle 2.5 s: full heal, a chest, or +50% damage for 20 s |
+| Blood Moon (one at a time) | 30 s of red sky: faster, bigger horde, **double XP and gold** |
+| Gilded Wanderer (one at a time) | a gold-glowing runner with ~60× HP; kill it within 25 s for 36 coins and a chest |
+
+An arrow at the screen edge points at off-screen shrines, wanderers and Ember Bearers.
+
+### Drops
+
+- XP gems merge into one red gem once more than 4,300 are lying around.
+- Bread drops 1 in 2,700 kills; a lost soul, which pulls in every gem, 1 in 2,600.
+- Food, souls and Ember Shards **blink from 90 s and vanish at 2 minutes**. Chests, gems and coins stay until you collect them.
+
+## Gold and the shop
+
+Enemies drop gold coins, rarer from small enemies and in bigger hordes, so gold per minute stays about
+the same. Elites, bosses and the Gilded Wanderer drop piles. Gold banks when a run ends or when you give
+up; Bloodbath pays half.
+
+The **Bonfire** shop on the title screen sells:
+
+- **Heroes**: the six locked heroes.
+- **Blessings**: 12 permanent ranks that cost more each time you buy one: Might, Vigor, Armor, Recovery, Haste, Reach, Swiftness, Magnetism, Growth, Greed, **Echoes** (+1 projectile for every spell, 3,000) and **Rekindle** (rise once per run with half HP, 1,500).
+
+**Refund** returns every Blessing at full price; heroes stay unlocked. Progress is saved in
+`localStorage` (`src/game/meta.ts`).
+
+## How 5000+ enemies stay at 60 fps
+
+All of this lives in `src/game/core/`.
+
+- **Flow field** (`FlowField.ts`): a 112×112-cell window (16 px cells) centred on the player.
+  - When the player enters a new cell, a Dijkstra pass runs: Dial's bucket queue in preallocated typed arrays, octile costs, no corner cutting, and a solid border ring so neighbours need no bounds checks.
+  - Each cell stores the direction to its cheapest neighbour.
+  - The cost depends on the cell count, not the enemy count: about 0.7 ms per rebuild on a desktop.
+- **Line of sight:** each enemy re-checks every 12th frame (every 24th past 9,000 enemies), staggered across the horde.
+  - With a clear line it walks straight at the player; otherwise it follows the field.
+  - The crowd closes in from all sides and still routes around walls.
+- **Horde** (`Horde.ts`): enemies are stored as typed arrays per property (position, velocity, knockback, HP, freeze…), not as objects.
+  - A spatial hash (linked lists in `Int32Array`s) is rebuilt every frame. It serves separation (at most 8 neighbour checks each, every other frame when off screen), contact damage and every spell's hit query.
+- **Rendering:** one Phaser `Blitter` per sprite sheet and one `Bob` per enemy.
+  - Off-screen bobs get alpha 0, which the Blitter skips.
+  - XP gems, coins, archer shots and the floating damage numbers use the same approach.
+  - The digits are a 3×5 bitfield font with a dark outline, one quad per digit, at most 45 new numbers a frame.
+- **Budgets:** death particles are rationed per second and scale down when the frame rate drops, and every sound is throttled, so a 400-kill explosion makes one boom.
+
+Measured in the Claude desktop app's embedded browser, which runs JS about 3× slower than desktop Chrome:
+
+- **Bloodbath, Horde size:** average 59.7 fps (lowest 58) with 4,900–5,100 enemies alive, killing about 500 a second.
+- **Apocalypse:** about 51 fps with 14,600 enemies.
+- **Per frame at ~5,000 enemies:** about 2.5 ms of horde simulation; a flow-field rebuild took about 2.2 ms.
+
+## Debugging
+
+`?debug` in the URL exposes `window.__surv` (`game`, `store`, `sfx`, `bus`). The bus takes the same
+commands the UI sends, plus a test hook:
+
+```js
+__surv.bus.emit('start', 'tempest', 'bloodbath', 3) // hero, mode, horde size 1–3
+__surv.bus.emit('incursion', 'portal')               // portal | rift | shrine | bloodmoon | gilded
+```
+
+Press F (or ⇶) in a run to draw the flow field.
+
+## Layout
+
+```
+src/
+  game/
+    core/       FlowField, Horde, World (endless chunked graveyard), Director (waves, events, bosses),
+                Incursions (portal, rift, shrine, blood moon, wanderer, bearers), Boss, WatcherBoss,
+                Player, Gems, Projectiles, EnemyShots, Pickups, DamageNumbers, Fx
+    weapons/    weapons.ts (the 16 spells), arsenal.ts (relics, level-up offers, stats)
+    data/       enemies + waves, bosses, characters (heroes + spellbooks)
+    gfx/        textures.ts (glows, rings, gems, ground), eyeboss.ts (the Unblinking Eye)
+    systems/    Sfx (adapted from Ash & Hollow, throttled)
+    scenes/     BootScene (loads the shared assets), GameScene (one run, or the title's attract mode)
+    meta.ts     gold bank, shop, unlocked heroes (localStorage)
+  components/   React UI: Title, Shop, Hud, LevelUp, Pause, GameOver, TouchStick, spellIcons
+  stores/       zustand store shared by Phaser and React
+public/assets/  copied from the Ash & Hollow repo (sprites, atlas items/props, audio)
+```
+
+## Credits
+
+Character, enemy, boss and weapon sprites are from Ash & Hollow (`tools/sprites` there). Item and prop
+icons come from the CC0 *Pixel Art Atlas* (see `public/assets/atlas/manifest.json`). The spell icons,
+the Unblinking Eye and all effects are drawn in code. All audio is CC0; see [docs/AUDIO.md](docs/AUDIO.md).

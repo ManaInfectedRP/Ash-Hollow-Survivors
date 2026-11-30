@@ -1,0 +1,534 @@
+import Phaser from 'phaser';
+import { bus } from '../bus';
+import { DEPTH } from '../constants';
+import { Boss } from '../core/Boss';
+import { WatcherBoss } from '../core/WatcherBoss';
+import { Director } from '../core/Director';
+import { DamageNumbers } from '../core/DamageNumbers';
+import { Incursions, type IncursionKind } from '../core/Incursions';
+import { EnemyShots } from '../core/EnemyShots';
+import { FlowField } from '../core/FlowField';
+import { Fx, type BoomKind } from '../core/Fx';
+import { Gems } from '../core/Gems';
+import { F_BEARER, F_ELITE, F_GILDED, Horde } from '../core/Horde';
+import { Pickups } from '../core/Pickups';
+import { Player, xpFor } from '../core/Player';
+import { Projectiles } from '../core/Projectiles';
+import { World } from '../core/World';
+import type { BossDef } from '../data/bosses';
+import { CHARACTERS } from '../data/characters';
+import type { EnemyDef } from '../data/enemies';
+import { sfx } from '../systems/Sfx';
+import { Arsenal } from '../weapons/arsenal';
+import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
+import { useGame, type DamageRow, type Offer } from '../../stores/game';
+import { useMeta } from '../meta';
+
+export interface RunConfig {
+  charId?: string;
+  mode?: 'normal' | 'bloodbath';
+  /** horde size multiplier on every wave target (1 = 5k at minute 6, 2 = 10k, 3 = 15k) */
+  horde?: number;
+}
+
+class DamageStats {
+  readonly dmg = new Float64Array(WEAPONS.length + 1);
+  add(src: number, n: number) {
+    this.dmg[src] += n;
+  }
+}
+
+/**
+ * One run. Without a character in the config it is the title screen's attract mode: an invisible
+ * survivor wanders, the horde chases and the spells go off, but nothing can hurt anyone.
+ */
+export class GameScene extends Phaser.Scene {
+  attract = true;
+  cfg: RunConfig = {};
+  world!: World;
+  field!: FlowField;
+  horde!: Horde;
+  gems!: Gems;
+  proj!: Projectiles;
+  shots!: EnemyShots;
+  pickups!: Pickups;
+  fx!: Fx;
+  dmgNums!: DamageNumbers;
+  incursions!: Incursions;
+  player!: Player;
+  arsenal!: Arsenal;
+  director!: Director;
+  bosses: Boss[] = [];
+  stats = new DamageStats();
+  /** simulation time (seconds, stops while paused) */
+  clock = 0;
+  kills = 0;
+  private ground!: Phaser.GameObjects.TileSprite;
+  private flowGfx!: Phaser.GameObjects.Graphics;
+  private pendingLevels = 0;
+  private pendingChests = 0;
+  private chestOpen = false;
+  private offers: Offer[] = [];
+  private hudT = 0;
+  private flowT = 0;
+  private over = false;
+  private banked = false;
+  private fpsAvg = 60;
+
+  constructor() {
+    super('Game');
+  }
+
+  init(data: RunConfig) {
+    this.cfg = data ?? {};
+    this.attract = !data?.charId;
+    this.bosses = [];
+    this.stats = new DamageStats();
+    this.bloodMoon = false;
+    this.hordeSpeed = 1;
+    this.buffMight = 1;
+    this.clock = 0;
+    this.kills = 0;
+    this.pendingLevels = 0;
+    this.pendingChests = 0;
+    this.chestOpen = false;
+    this.over = false;
+    this.banked = false;
+    this.hudT = 0;
+  }
+
+  create() {
+    const cam = this.cameras.main;
+    const char = CHARACTERS.find((c) => c.id === this.cfg.charId) ?? CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
+    const spawnX = 256;
+    const spawnY = 256;
+    this.ground = this.add.tileSprite(0, 0, this.scale.width, this.scale.height, 'ground').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.GROUND);
+    this.world = new World(this, 0xa5f01 + Math.floor(Math.random() * 1e6), spawnX, spawnY);
+    this.field = new FlowField(this.world);
+    this.fx = new Fx(this);
+    this.dmgNums = new DamageNumbers(this);
+    this.incursions = new Incursions(this);
+    this.horde = new Horde(this);
+    this.gems = new Gems(this);
+    this.proj = new Projectiles(this);
+    this.shots = new EnemyShots(this);
+    this.pickups = new Pickups(this);
+    this.player = new Player(this, char, spawnX, spawnY);
+    this.arsenal = new Arsenal(this);
+    this.arsenal.recalc();
+    this.flowGfx = this.add.graphics().setDepth(DEPTH.TOP);
+    cam.startFollow(this.player.follow, true, 1, 1);
+    this.field.build(Math.floor(spawnX / 16), Math.floor(spawnY / 16));
+
+    const bloodbath = this.cfg.mode === 'bloodbath';
+    if (this.attract) {
+      this.director = new Director(this, 300);
+      for (const id of ['meteor', 'storm', 'frost']) {
+        const w = this.arsenal.addWeapon(id);
+        w.level = 4;
+      }
+      this.player.applyStats({ ...this.player.stats, cooldown: 1.6 });
+      sfx.playMusic('crypt');
+    } else {
+      this.director = new Director(this, bloodbath ? 360 : 0);
+      this.arsenal.addWeapon(char.start);
+      if (bloodbath) {
+        // start in the thick of it: a fully kitted survivor at minute six, 5000 dead on the way
+        this.arsenal.weapons[0].level = 6;
+        const extra = WEAPONS.filter((w) => w.id !== char.start && char.spells.includes(w.id))
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 4);
+        for (const d of extra) this.arsenal.addWeapon(d.id).level = 4;
+        for (const p of ['might', 'haste', 'vigor', 'area']) this.arsenal.passives.set(p, 2);
+        this.arsenal.recalc();
+        this.player.hp = this.player.stats.maxHp;
+        this.player.level = 25;
+        this.player.xpNext = xpFor(25);
+      }
+      sfx.playMusic('hollow');
+      this.banner(bloodbath ? 'Bloodbath – 5000 dead await' : 'Survive until the Ashen King falls');
+    }
+    useGame.getState().set({
+      screen: this.attract ? 'title' : 'playing',
+      boss: null,
+      result: null,
+      offers: [],
+      ...this.arsenal.slots(),
+    });
+
+    // ---- input + React commands
+    const kb = this.input.keyboard;
+    kb?.on('keydown-ESC', () => this.togglePause());
+    kb?.on('keydown-P', () => this.togglePause());
+    kb?.on('keydown-F', () => this.toggleFlow());
+    const onPick = (i: number) => this.pick(i);
+    const onResume = () => this.setScreen('playing');
+    const onPause = () => this.togglePause(true);
+    const onQuit = () => {
+      this.bankGold(); // giving up keeps what you picked up
+      this.scene.restart({});
+    };
+    const onRetry = () => this.scene.restart({ ...this.cfg });
+    const onStart = (charId: string, mode: RunConfig['mode'], horde?: number) => this.scene.restart({ charId, mode, horde });
+    const onFlow = () => this.toggleFlow();
+    // debug / testing: open an event on demand
+    const onIncursion = (kind: IncursionKind) => !this.attract && this.incursions.start(kind);
+    bus.on('pick', onPick);
+    bus.on('resume', onResume);
+    bus.on('pause', onPause);
+    bus.on('quit', onQuit);
+    bus.on('retry', onRetry);
+    bus.on('start', onStart);
+    bus.on('flow', onFlow);
+    bus.on('incursion', onIncursion);
+    const onHidden = () => document.hidden && this.togglePause(true);
+    document.addEventListener('visibilitychange', onHidden);
+    const onResize = (size: Phaser.Structs.Size) => this.ground.setSize(size.width, size.height);
+    this.scale.on('resize', onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      bus.off('pick', onPick);
+      bus.off('resume', onResume);
+      bus.off('pause', onPause);
+      bus.off('quit', onQuit);
+      bus.off('retry', onRetry);
+      bus.off('start', onStart);
+      bus.off('flow', onFlow);
+      bus.off('incursion', onIncursion);
+      document.removeEventListener('visibilitychange', onHidden);
+      this.scale.off('resize', onResize);
+      this.arsenal.destroy();
+      for (const b of this.bosses) b.destroy();
+      this.world.destroy();
+    });
+  }
+
+  // ------------------------------------------------------------------ flow
+
+  private setScreen(screen: 'playing' | 'paused' | 'levelup' | 'over') {
+    const st = useGame.getState();
+    if (st.screen === screen) return;
+    if (screen === 'paused' || screen === 'levelup') sfx.duck(true);
+    else if (st.screen === 'paused' || st.screen === 'levelup') sfx.duck(false);
+    st.set({ screen });
+  }
+
+  private togglePause(forceOn = false) {
+    if (this.attract || this.over) return;
+    const s = useGame.getState().screen;
+    if (s === 'playing') {
+      this.setScreen('paused');
+      sfx.menu(true);
+    } else if (s === 'paused' && !forceOn) {
+      this.setScreen('playing');
+      sfx.menu(false);
+    }
+  }
+
+  private toggleFlow() {
+    const st = useGame.getState();
+    st.set({ showFlow: !st.showFlow });
+    if (st.showFlow) this.flowGfx.clear();
+  }
+
+  /** Blood Moon: faster, bigger horde; double XP and gold */
+  bloodMoon = false;
+  /** horde speed multiplier (Blood Moon) */
+  hordeSpeed = 1;
+  /** spell damage multiplier from a shrine's Ember Blessing */
+  buffMight = 1;
+
+  private blessT = 0;
+  /** temporary spell damage multiplier */
+  blessMight(mul: number, seconds: number) {
+    this.buffMight = mul;
+    this.blessT = seconds;
+  }
+
+  get hordeMul() {
+    return Math.max(1, Math.min(3, this.cfg.horde ?? 1));
+  }
+
+  queueLevelUp() {
+    if (!this.attract) this.pendingLevels++;
+  }
+
+  queueChest() {
+    this.pendingChests++;
+  }
+
+  private openOffers() {
+    const st = useGame.getState();
+    if (this.pendingChests > 0) {
+      this.pendingChests--;
+      // a chest hands out 1, 3 or (rarely) 5 upgrades at once
+      const r = Math.random();
+      const n = r < 0.08 ? 5 : r < 0.35 ? 3 : 1;
+      const got: Offer[] = [];
+      for (let i = 0; i < n; i++) {
+        const o = this.arsenal.randomUpgrade();
+        if (!o) break;
+        this.arsenal.take(o);
+        got.push(o);
+      }
+      this.chestOpen = true;
+      this.offers = got;
+      st.set({ offers: got, offerTitle: n >= 3 ? `Treasure ×${n}` : 'Treasure', ...this.arsenal.slots() });
+    } else {
+      this.pendingLevels--;
+      this.chestOpen = false;
+      this.offers = this.arsenal.offers(this.player.level % 5 === 0 ? 4 : 3);
+      st.set({ offers: this.offers, offerTitle: `Level ${this.player.level - this.pendingLevels}` });
+      sfx.levelUp();
+      this.fx.ring(this.player.x, this.player.y, 8, 120, 0xffe080, 0.6, 1);
+      // level-ups blow the nearest enemies back
+      this.knockback(this.player.x, this.player.y, 70, 260);
+    }
+    this.setScreen('levelup');
+  }
+
+  private pick(i: number) {
+    if (useGame.getState().screen !== 'levelup') return;
+    if (!this.chestOpen) {
+      const o = this.offers[i];
+      if (!o) return;
+      this.arsenal.take(o);
+      if (o.kind === 'prestige') {
+        sfx.chest();
+        this.fx.ring(this.player.x, this.player.y, 8, 160, 0xffd060, 0.7, 1);
+        this.fx.flash(this.player.x, this.player.y, 10, 90, 0xfff0b0, 0.5, 0.9);
+        this.knockback(this.player.x, this.player.y, 120, 400);
+        this.banner(`${o.name} ${'★'.repeat(Math.min(o.prestige ?? 1, 5))}`);
+      }
+    }
+    this.chestOpen = false;
+    sfx.pickup();
+    useGame.getState().set({ ...this.arsenal.slots(), offers: [] });
+    this.setScreen('playing');
+  }
+
+  banner(text: string) {
+    useGame.getState().set({ banner: { text, id: performance.now() } });
+  }
+
+  // ------------------------------------------------------------------ combat helpers
+
+  /** damage every enemy (and boss) in the circle, pushing them outward */
+  hitCircle(x: number, y: number, r: number, dmg: number, src: number, knock = 100) {
+    const h = this.horde;
+    const n = h.query(x, y, r, h.buf);
+    for (let q = 0; q < n; q++) {
+      const j = h.buf[q];
+      const dx = h.x[j] - x;
+      const dy = h.y[j] - y;
+      const d = Math.hypot(dx, dy) || 1;
+      h.damage(j, dmg, src, (dx / d) * knock, (dy / d) * knock);
+    }
+    for (const b of this.bosses) if (!b.dead && (b.x - x) ** 2 + (b.y - y) ** 2 < (r + b.def.r) ** 2) b.damage(dmg, src);
+    return n;
+  }
+
+  explode(x: number, y: number, r: number, dmg: number, src: number, kind: BoomKind = 'fire', big = false) {
+    this.fx.explosion(x, y, r, kind);
+    this.hitCircle(x, y, r, dmg, src, 150);
+    sfx.explosion(big || r > 70);
+  }
+
+  knockback(x: number, y: number, r: number, force: number) {
+    const h = this.horde;
+    const n = h.query(x, y, r, h.buf);
+    for (let q = 0; q < n; q++) {
+      const j = h.buf[q];
+      const dx = h.x[j] - x;
+      const dy = h.y[j] - y;
+      const d = Math.hypot(dx, dy) || 1;
+      h.kx[j] += (dx / d) * force;
+      h.ky[j] += (dy / d) * force;
+    }
+  }
+
+  /** the ember shard: everything on screen burns */
+  screenBlast() {
+    const v = this.cameras.main.worldView;
+    const r = Math.hypot(v.width, v.height) / 2;
+    this.fx.flash(this.player.x, this.player.y, 20, r * 1.4, 0xffd090, 0.6, 1);
+    for (let i = 0; i < 10; i++)
+      this.time.delayedCall(i * 40, () => this.fx.explosion(v.x + Math.random() * v.width, v.y + Math.random() * v.height, 40 + Math.random() * 40, 'fire'));
+    this.hitCircle(this.player.x, this.player.y, r, 99999, SRC_BLAST, 200);
+    this.fx.shake(1);
+  }
+
+  onEnemyKilled(i: number, def: EnemyDef) {
+    const h = this.horde;
+    const x = h.x[i];
+    const y = h.y[i];
+    this.kills++;
+    this.fx.death(x, y);
+    sfx.enemyDie();
+    if (h.flags[i] & F_BEARER) {
+      // the only source of the screen-clearing Ember Shard
+      this.pickups.drop('bomb', x, y);
+      this.gems.add(x, y, def.xp * 4);
+      this.fx.explosion(x, y, 26, 'fire', false);
+      return;
+    }
+    if (h.flags[i] & F_GILDED) {
+      // a fortune spills out
+      for (let k = 0; k < 36; k++) this.gems.coin(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 60, 3);
+      this.gems.add(x, y, 60);
+      this.pickups.drop('chest', x, y);
+      this.fx.explosion(x, y, 50, 'holy', false);
+      sfx.chest();
+      this.banner('The Gilded Wanderer falls!');
+      return;
+    }
+    if (h.flags[i] & F_ELITE) {
+      this.pickups.drop('chest', x, y);
+      this.gems.add(x, y, 25);
+      for (let k = 0; k < 4; k++) this.gems.coin(x + (Math.random() - 0.5) * 24, y + (Math.random() - 0.5) * 24, 5);
+      this.fx.explosion(x, y, 40, 'holy', false);
+      return;
+    }
+    this.gems.add(x, y, def.xp * (this.bloodMoon ? 2 : 1));
+    if (this.attract) return;
+    // gold for the shop: rarer from fodder, more from the big ones
+    // (rarer in a bigger horde, so gold per minute stays about the same)
+    if (Math.random() < (Math.min(0.08, 0.012 * def.xp) / this.hordeMul) * (this.bloodMoon ? 2 : 1)) this.gems.coin(x + 4, y + 2, 1);
+    const r = Math.random();
+    // (Ember Shards no longer drop at random – only Ember Bearers carry them)
+    if (r < 1 / 2700) this.pickups.drop('bread', x, y);
+    else if (r < 1 / 2700 + 1 / 2600) this.pickups.drop('soul', x, y);
+  }
+
+  spawnBoss(def: BossDef, x: number, y: number) {
+    const hpMul = this.cfg.mode === 'bloodbath' ? 1.3 : 1;
+    const b = def.kind === 'eye' ? new WatcherBoss(this, def, x, y, hpMul) : new Boss(this, def, x, y, hpMul);
+    this.bosses.push(b);
+    this.banner(def.name);
+    sfx.roar();
+    sfx.playMusic('boss');
+    this.fx.shake(0.4);
+  }
+
+  onBossKilled(b: Boss) {
+    this.bosses = this.bosses.filter((x) => x !== b);
+    if (!this.bosses.length) {
+      useGame.getState().set({ boss: null });
+      sfx.playMusic('hollow');
+    }
+    if (b.def.final && !this.player.dead) {
+      sfx.victory();
+      this.banner('The Ashen King is ash');
+      this.time.delayedCall(2500, () => this.finish(true));
+    }
+  }
+
+  onPlayerDied() {
+    this.fx.explosion(this.player.x, this.player.y, 50, 'dark', false);
+    sfx.playMusic(null);
+    this.time.delayedCall(1800, () => this.finish(false));
+  }
+
+  /** picked-up gold during the run (scaled by Greed) */
+  collectGold(n: number) {
+    this.arsenal.gold += n * this.player.stats.greed;
+    sfx.coin();
+  }
+
+  /** move the run's gold into the saved bank (once). Bloodbath pays half: it starts you strong. */
+  private bankGold() {
+    if (this.attract || this.banked) return 0;
+    this.banked = true;
+    const earned = Math.floor(this.arsenal.gold * (this.cfg.mode === 'bloodbath' ? 0.5 : 1));
+    useMeta.getState().addGold(earned);
+    return earned;
+  }
+
+  private finish(victory: boolean) {
+    if (this.over) return;
+    this.over = true;
+    const earned = this.bankGold();
+    const damage: DamageRow[] = this.arsenal.weapons.map((w) => ({ id: w.def.id, name: w.def.name, icon: w.def.icon, dmg: this.stats.dmg[w.src], level: w.level, prestige: w.prestige }));
+    if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
+    damage.sort((a, b) => b.dmg - a.dmg);
+    useGame.getState().set({
+      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage },
+    });
+    this.setScreen('over');
+    sfx.playMusic('crypt');
+  }
+
+  // ------------------------------------------------------------------ frame
+
+  update(_time: number, delta: number) {
+    const st = useGame.getState();
+    const running = this.attract ? true : st.screen === 'playing';
+    const dtReal = Math.min(delta, 50) / 1000;
+    const fps = this.game.loop.actualFps;
+    this.fpsAvg += (fps - this.fpsAvg) * 0.05;
+    this.fx.quality = this.fpsAvg > 50 ? 1 : this.fpsAvg > 38 ? 0.6 : 0.35;
+
+    if (running && !this.over) {
+      const dt = dtReal;
+      this.clock += dt;
+      this.player.update(dt);
+      this.field.update(dt, this.player.x, this.player.y);
+      if (!this.player.dead) this.director.update(dt);
+      this.incursions.update(dt);
+      if (this.blessT > 0) {
+        this.blessT -= dt;
+        if (Math.random() < 0.5) this.fx.embers.emitParticleAt(this.player.x + (Math.random() - 0.5) * 12, this.player.y - 4, 1);
+        if (this.blessT <= 0) {
+          this.buffMight = 1;
+          this.banner('The blessing fades');
+        }
+      }
+      this.horde.update(dt, this.clock);
+      for (const b of this.bosses) b.update(dt);
+      if (!this.player.dead) this.arsenal.update(dt);
+      this.proj.update(dt);
+      this.shots.update(dt);
+      this.gems.update(dt);
+      this.pickups.update(dt);
+      this.fx.update(dt);
+      this.dmgNums.enabled = st.showDmg && !this.attract;
+      this.dmgNums.update(dt);
+      if (!this.attract && st.screen === 'playing' && !this.player.dead && (this.pendingLevels > 0 || this.pendingChests > 0)) this.openOffers();
+    } else if (this.over) this.fx.update(dtReal);
+
+    const cam = this.cameras.main;
+    this.ground.setTilePosition(cam.scrollX, cam.scrollY);
+    this.world.update(dtReal, cam.worldView);
+
+    if (st.showFlow) {
+      this.flowT -= dtReal;
+      if (this.flowT <= 0) {
+        this.flowT = 0.1;
+        this.field.draw(this.flowGfx, cam.worldView);
+      }
+    }
+
+    // ---- HUD at 10 Hz
+    this.hudT -= dtReal;
+    if (this.hudT <= 0 && !this.attract) {
+      this.hudT = 0.1;
+      const p = this.player;
+      const boss = this.bosses.find((b) => !b.dead);
+      st.set({
+        hud: {
+          hp: Math.ceil(p.hp),
+          maxHp: Math.round(p.stats.maxHp),
+          xp: p.xp,
+          xpNext: p.xpNext,
+          level: p.level,
+          time: this.director.t,
+          kills: this.kills,
+          enemies: this.horde.alive,
+          fps: Math.round(this.fpsAvg),
+          gold: this.arsenal.gold,
+          fieldMs: this.field.buildMs,
+        },
+        boss: boss ? { name: boss.def.name, hp: Math.max(0, boss.hp), max: boss.maxHp } : null,
+      });
+    }
+  }
+}

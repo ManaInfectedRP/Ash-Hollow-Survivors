@@ -1,0 +1,53 @@
+import Phaser from 'phaser';
+import { BASE } from './constants';
+import { BootScene } from './scenes/BootScene';
+import { GameScene } from './scenes/GameScene';
+import { useGame } from '../stores/game';
+import { sfx } from './systems/Sfx';
+import { bus } from './bus';
+
+/**
+ * The shorter screen side is always BASE game pixels; the longer one follows the aspect, so the game
+ * fills landscape monitors and phones held either way.
+ */
+function gameSize(parent: HTMLElement): [number, number] {
+  const w = parent.clientWidth || window.innerWidth;
+  const h = parent.clientHeight || window.innerHeight;
+  const even = (n: number) => Math.round(n / 2) * 2;
+  if (w >= h) return [even(Phaser.Math.Clamp((BASE * w) / h, BASE, 900)), BASE];
+  return [BASE, even(Phaser.Math.Clamp((BASE * h) / w, BASE, 820))];
+}
+
+export function createGame(parent: HTMLElement) {
+  const [w, h] = gameSize(parent);
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent,
+    width: w,
+    height: h,
+    pixelArt: true,
+    roundPixels: true,
+    backgroundColor: '#0b090d',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    fps: { smoothStep: true },
+    scene: [BootScene, GameScene],
+  });
+  let settle = 0;
+  const onResize = () => {
+    const fit = () => game.scale.setGameSize(...gameSize(parent));
+    fit();
+    clearTimeout(settle);
+    settle = window.setTimeout(() => {
+      fit();
+      game.scale.refresh();
+    }, 300);
+  };
+  window.addEventListener('resize', onResize);
+  game.events.once(Phaser.Core.Events.DESTROY, () => {
+    window.removeEventListener('resize', onResize);
+    clearTimeout(settle);
+  });
+  // ?debug exposes hooks for poking at the game from the browser console
+  if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { __surv: { game, store: useGame, sfx, bus } });
+  return game;
+}

@@ -1,0 +1,47 @@
+import Phaser from 'phaser';
+import { BOSSES } from '../data/bosses';
+import { HELD_WEAPONS, PLAYER_SHEETS } from '../data/characters';
+import { ENEMIES } from '../data/enemies';
+import { buildTextures } from '../gfx/textures';
+import { buildEyeBoss } from '../gfx/eyeboss';
+
+/** Ash & Hollow assets used here (all from public/assets, shared with the platformer). */
+export const PROPS = [
+  'pillar', 'tombstone', 'tombstone_cracked', 'gargoyle', 'coffin', 'barrel', 'crate',
+  'bone', 'skull', 'candle', 'glow_mushroom', 'torch',
+] as const;
+export const ITEMS = ['bread', 'soul_lost_knight', 'flask_shard'] as const;
+const PROJ_WEAPONS = ['longsword', 'greataxe', 'dagger', 'bone_scythe'];
+
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super('Boot');
+  }
+
+  preload() {
+    const L = this.load;
+    const bar = this.add.graphics();
+    L.on('progress', (v: number) => {
+      const w = this.scale.width;
+      const h = this.scale.height;
+      bar.clear().fillStyle(0x2a2030).fillRect(w * 0.2, h / 2, w * 0.6, 3).fillStyle(0xe8b860).fillRect(w * 0.2, h / 2, w * 0.6 * v, 3);
+    });
+    for (const s of PLAYER_SHEETS) L.atlas(s, `assets/sprites/${s}.png`, `assets/sprites/${s}.json`);
+    L.json('player-bones', 'assets/sprites/player.bones.json');
+    for (const w of new Set([...HELD_WEAPONS, ...PROJ_WEAPONS])) L.atlas(`weapon-${w}`, `assets/sprites/weapon-${w}.png`, `assets/sprites/weapon-${w}.json`);
+    for (const k of new Set([...ENEMIES.map((e) => e.key), ...BOSSES.filter((b) => !b.generated).map((b) => b.key)])) L.atlas(k, `assets/sprites/${k}.png`, `assets/sprites/${k}.json`);
+    L.atlas('shield-tower_shield', 'assets/sprites/shield-tower_shield.png', 'assets/sprites/shield-tower_shield.json');
+    for (const p of PROPS) L.image(`prop:${p}`, `assets/atlas/props/${p}.png`);
+    for (const i of ITEMS) L.image(`item:${i}`, `assets/atlas/items/${i}.png`);
+  }
+
+  create() {
+    buildTextures(this);
+    buildEyeBoss(this);
+    for (const s of PLAYER_SHEETS) {
+      this.anims.create({ key: `${s}-run`, frames: this.anims.generateFrameNames(s, { prefix: 'run', start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+      this.anims.create({ key: `${s}-idle`, frames: this.anims.generateFrameNames(s, { prefix: 'idle', start: 0, end: 1 }), frameRate: 2.5, repeat: -1 });
+    }
+    this.scene.start('Game', {});
+  }
+}

@@ -1,0 +1,1149 @@
+import Phaser from 'phaser';
+import { DEPTH } from '../constants';
+import type { GameScene } from '../scenes/GameScene';
+import { sfx } from '../systems/Sfx';
+import { rand } from '../rng';
+
+/**
+ * The spells. Each fires on its own, VS-style; levels 1..8 add count, damage, area and so on.
+ * `src` is the spell's index in WEAPONS – it keys the damage-dealt stats on the results screen.
+ */
+/** each prestige multiplies a spell's damage by this (compounding) */
+export const PRESTIGE_MUL = 1.5;
+
+export abstract class Weapon {
+  level = 1;
+  /** times this spell was taken past max level and restarted at 1 */
+  prestige = 0;
+  constructor(
+    protected g: GameScene,
+    readonly def: WeaponDef,
+    readonly src: number,
+  ) {}
+  abstract update(dt: number): void;
+  levelUp() {
+    this.level = Math.min(this.def.max, this.level + 1);
+  }
+  destroy() {}
+  protected get s() {
+    return this.g.player.stats;
+  }
+  /** damage multiplier: the player's might times the spell's prestige bonus */
+  get might() {
+    return this.g.player.stats.might * Math.pow(PRESTIGE_MUL, this.prestige) * this.g.buffMight;
+  }
+  /** back to level 1 with a permanent damage bonus */
+  doPrestige() {
+    this.prestige++;
+    this.level = 1;
+  }
+  protected at(l: number) {
+    return this.level >= l ? 1 : 0;
+  }
+}
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  icon: string;
+  max: number;
+  /** text per level, index 0 = what it does when new */
+  desc: string[];
+  make: (g: GameScene, def: WeaponDef, src: number) => Weapon;
+}
+
+// ------------------------------------------------------------------ Soul Bolt
+class SoulBolt extends Weapon {
+  private t = 0.4;
+  private out: number[] = [];
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const count = 1 + L(2) + L(4) + L(6) + this.s.amount;
+    const dmg = (10 + 5 * L(3) + 6 * L(7)) * this.might;
+    const p = this.g.player;
+    const targets = this.g.horde.nearestK(p.x, p.y, 320, count, this.out);
+    if (!targets.length) {
+      this.t = 0.2;
+      return;
+    }
+    this.t = (L(8) ? 0.75 : 1) * this.s.cooldown;
+    const sp = 270 * this.s.projSpeed;
+    for (let k = 0; k < count; k++) {
+      const j = targets[k % targets.length];
+      const a = Math.atan2(this.g.horde.y[j] - p.y, this.g.horde.x[j] - p.x) + (k >= targets.length ? rand(-0.5, 0.5) : 0);
+      this.g.proj.fire({ kind: 'orb', x: p.x, y: p.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, pierce: L(5) + L(8), r: 5, life: 1.6 * this.s.duration, src: this.src, target: j, knock: 30 });
+    }
+    sfx.bolt();
+  }
+}
+
+// ------------------------------------------------------------------ Ember Orb
+class EmberOrb extends Weapon {
+  private t = 0.6;
+  private out: number[] = [];
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const p = this.g.player;
+    const near = this.g.horde.nearestK(p.x, p.y, 280, 14, this.out);
+    if (!near.length) {
+      this.t = 0.25;
+      return;
+    }
+    this.t = 2.1 * this.s.cooldown;
+    const count = 1 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+    const r = 34 * (1 + 0.25 * L(3) + 0.25 * L(6)) * this.s.area;
+    const dmg = (22 + 10 * L(4) + 16 * L(7)) * this.might;
+    const sp = 220 * this.s.projSpeed;
+    for (let k = 0; k < count; k++) {
+      const j = near[Math.floor(Math.random() * near.length)];
+      const tx = this.g.horde.x[j] + rand(-10, 10);
+      const ty = this.g.horde.y[j] + rand(-10, 10);
+      const d = Math.hypot(tx - p.x, ty - p.y);
+      const a = Math.atan2(ty - p.y, tx - p.x);
+      this.g.proj.fire({ kind: 'fire', x: p.x, y: p.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: dmg * 0.4, pierce: 0, r: 6, life: d / sp + 0.05, src: this.src, boom: { r, dmg }, scale: 1 + 0.15 * L(6) });
+    }
+    sfx.ember();
+  }
+}
+
+// ------------------------------------------------------------------ Orbiting Blades
+class Blades extends Weapon {
+  private imgs: Phaser.GameObjects.Image[] = [];
+  private glows: Phaser.GameObjects.Image[] = [];
+  private ang = 0;
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const count = 2 + L(2) + L(4) + L(6) + 2 * L(8) + this.s.amount;
+    // a tight orbit: the horde presses right up against you, the blades must cut that front rank
+    const rad = 28 * (1 + 0.18 * L(3) + 0.12 * L(7)) * this.s.area;
+    const dmg = (15 + 6 * L(3) + 10 * L(7)) * this.might;
+    this.ang += dt * (3 + 1.2 * L(5)) * this.s.projSpeed;
+    while (this.imgs.length < count) {
+      this.imgs.push(this.g.add.image(0, 0, 'weapon-longsword', 'r0').setDepth(DEPTH.PROJ));
+      this.glows.push(this.g.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0x9ad0ff).setAlpha(0.45).setScale(0.6).setDepth(DEPTH.PROJ - 1));
+    }
+    while (this.imgs.length > count) {
+      this.imgs.pop()!.destroy();
+      this.glows.pop()!.destroy();
+    }
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    const now = g.clock;
+    for (let k = 0; k < count; k++) {
+      const a = this.ang + (k / count) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // the grip sits on the orbit, the blade points outward
+      const gx = p.x + ca * rad;
+      const gy = p.y - 4 + sa * rad;
+      const deg = (a * 180) / Math.PI;
+      const idx = (((Math.round(deg / 5) % 72) + 72) % 72) | 0;
+      this.imgs[k].setPosition(gx, gy).setFrame(`r${idx}`);
+      const hx = gx + ca * 9;
+      const hy = gy + sa * 9;
+      this.glows[k].setPosition(hx, hy);
+      // the whole blade cuts: one hit zone at the guard, one at the tip
+      for (const off of [-6, 12]) {
+        const n = h.query(gx + ca * off, gy + sa * off, 11, h.buf2, 64);
+        for (let q = 0; q < n; q++) {
+          const j = h.buf2[q];
+          if (h.orbitT[j] > now) continue;
+          h.orbitT[j] = now + 0.35;
+          // light knockback: shoving them out of the orbit only cost the next hit
+          h.damage(j, dmg, this.src, ca * 50, sa * 50);
+          g.fx.hitSpark(h.x[j], h.y[j]);
+          sfx.blade();
+        }
+      }
+      for (const b of g.bosses)
+        if (!b.dead && b.orbitT <= now && (b.x - hx) ** 2 + (b.y - hy) ** 2 < (b.def.r + 10) ** 2) {
+          b.orbitT = now + 0.3;
+          b.damage(dmg, this.src);
+        }
+    }
+  }
+  destroy() {
+    for (const i of this.imgs) i.destroy();
+    for (const i of this.glows) i.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Ashen Axes
+class Axes extends Weapon {
+  private t = 0.8;
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    this.t = 1.8 * this.s.cooldown;
+    const count = 1 + L(2) + L(5) + L(7) + this.s.amount;
+    const dmg = (20 + 10 * L(3) + 12 * L(6)) * this.might;
+    const scale = (1 + 0.35 * L(8)) * Math.sqrt(this.s.area);
+    const p = this.g.player;
+    const a0 = Math.random() * Math.PI * 2;
+    const sp = 300 * this.s.projSpeed;
+    for (let k = 0; k < count; k++) {
+      const a = a0 + (k / count) * Math.PI * 2;
+      this.g.proj.fire({ kind: 'axe', sheet: 'weapon-greataxe', x: p.x, y: p.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, pierce: 8 + 6 * L(4), r: 11 * scale, life: 2.4 * this.s.duration, src: this.src, boomerang: true, knock: 90, scale });
+    }
+    sfx.axe();
+  }
+}
+
+// ------------------------------------------------------------------ Knives
+class Knives extends Weapon {
+  private t = 0.3;
+  private burst = 0;
+  private burstT = 0;
+  update(dt: number) {
+    const L = this.at.bind(this);
+    this.t -= dt;
+    if (this.t <= 0) {
+      this.t = (0.55 - 0.1 * L(6)) * this.s.cooldown;
+      this.burst = 1 + L(2) + L(3) + L(6) + 2 * L(8) + this.s.amount;
+      this.burstT = 0;
+    }
+    if (this.burst <= 0) return;
+    this.burstT -= dt;
+    if (this.burstT > 0) return;
+    this.burstT = 0.045;
+    this.burst--;
+    const p = this.g.player;
+    const dmg = (8 + 5 * L(4) + 6 * L(7)) * this.might;
+    const off = rand(-6, 6);
+    const sp = 430 * this.s.projSpeed;
+    const ax = p.aimX;
+    const ay = p.aimY;
+    this.g.proj.fire({ kind: 'knife', sheet: 'weapon-dagger', x: p.x - ay * off, y: p.y - 4 + ax * off, vx: ax * sp, vy: ay * sp, dmg, pierce: L(5) + L(8), r: 5, life: 0.9 * this.s.duration, src: this.src, knock: 50 });
+    sfx.knife();
+  }
+}
+
+// ------------------------------------------------------------------ Frost Nova
+class FrostNova extends Weapon {
+  private t = 1;
+  private novas: { x: number; y: number; t: number; r: number; dmg: number; freeze: number; id: number }[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      this.t = 3.4 * (L(5) ? 0.82 : 1) * this.s.cooldown;
+      const r = 74 * (1 + 0.22 * L(2) + 0.22 * L(6)) * this.s.area;
+      const dmg = (9 + 7 * L(3) + 12 * L(7)) * this.might;
+      const freeze = (1 + 0.6 * L(4)) * this.s.duration;
+      const cast = (delay: number) =>
+        g.time.delayedCall(delay, () => {
+          this.novas.push({ x: p.x, y: p.y, t: 0, r, dmg, freeze, id: nextStamp() });
+          g.fx.ring(p.x, p.y, 6, r, 0xbfe8ff, 0.4, 1);
+          g.fx.flash(p.x, p.y, 10, r * 0.9, 0x5ab8ff, 0.45, 0.55);
+          g.fx.frostE.explode(Math.round(30 * g.fx.quality), p.x, p.y);
+          g.shots.clearIn(p.x, p.y, r);
+          sfx.frost();
+        });
+      cast(0);
+      if (L(8)) cast(350);
+    }
+    const h = g.horde;
+    for (let i = this.novas.length - 1; i >= 0; i--) {
+      const n = this.novas[i];
+      n.t += dt;
+      const k = Math.min(1, n.t / 0.4);
+      const rr = n.r * (1 - (1 - k) * (1 - k));
+      const c = h.query(n.x, n.y, rr, h.buf2);
+      for (let q = 0; q < c; q++) {
+        const j = h.buf2[q];
+        if (h.stamp[j] === n.id) continue;
+        h.stamp[j] = n.id;
+        const dx = h.x[j] - n.x;
+        const dy = h.y[j] - n.y;
+        const d = Math.hypot(dx, dy) || 1;
+        h.freeze[j] = n.freeze;
+        h.damage(j, n.dmg, this.src, (dx / d) * 60, (dy / d) * 60);
+      }
+      for (const b of g.bosses)
+        if (!b.dead && (b.x - n.x) ** 2 + (b.y - n.y) ** 2 < rr * rr && b.stamp !== n.id) {
+          b.stamp = n.id;
+          b.damage(n.dmg, this.src);
+        }
+      if (k >= 1) this.novas.splice(i, 1);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Storm Call
+class Storm extends Weapon {
+  private t = 1;
+  private hit = new Set<number>();
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    this.t = 2 * (L(6) ? 0.82 : 1) * this.s.cooldown;
+    const strikes = 3 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+    const dmg = (34 + 14 * L(3) + 12 * L(7)) * this.might;
+    const chains = 3 + L(4) + 2 * L(7);
+    const splash = 30 * Math.sqrt(this.s.area);
+    const view = g.cameras.main.worldView;
+    let any = false;
+    for (let s = 0; s < strikes; s++) {
+      let j = h.randomIn(view);
+      if (j < 0) continue;
+      any = true;
+      // a bolt from the sky…
+      const x = h.x[j];
+      const y = h.y[j];
+      g.fx.bolt(x + rand(-30, 30), view.y - 10, x, y, 0xb8c8ff, 2, 0.22);
+      g.fx.explosion(x, y, splash, 'storm', false);
+      g.hitCircle(x, y, splash, dmg * 0.6, this.src, 60);
+      h.damage(j, dmg, this.src);
+      // …then it arcs from body to body
+      this.hit.clear();
+      this.hit.add(j);
+      let cx = x;
+      let cy = y;
+      let cd = dmg;
+      for (let c = 0; c < chains; c++) {
+        const n = h.query(cx, cy, 80, h.buf2, 48);
+        let best = -1;
+        let bd = Infinity;
+        for (let q = 0; q < n; q++) {
+          const k = h.buf2[q];
+          if (this.hit.has(k)) continue;
+          const d = (h.x[k] - cx) ** 2 + (h.y[k] - cy) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = k;
+          }
+        }
+        if (best < 0) break;
+        j = best;
+        this.hit.add(j);
+        g.fx.bolt(cx, cy, h.x[j], h.y[j], 0x9ab0ff, 1, 0.16);
+        cd *= 0.8;
+        cx = h.x[j];
+        cy = h.y[j];
+        h.damage(j, cd, this.src);
+      }
+    }
+    for (const b of g.bosses)
+      if (!b.dead && view.contains(b.x, b.y) && Math.random() < 0.6) {
+        g.fx.bolt(b.x + rand(-20, 20), view.y - 10, b.x, b.y - 10, 0xb8c8ff, 3, 0.25);
+        b.damage(dmg, this.src);
+        any = true;
+      }
+    if (any) sfx.thunder();
+    else this.t = 0.3;
+  }
+}
+
+// ------------------------------------------------------------------ Ashfall (meteors)
+interface Meteor {
+  img: Phaser.GameObjects.Image;
+  tx: number;
+  ty: number;
+  t: number;
+  delay: number;
+  r: number;
+  dmg: number;
+  marked: boolean;
+}
+class Ashfall extends Weapon {
+  private t = 1.2;
+  private falling: Meteor[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    this.t -= dt;
+    if (this.t <= 0) {
+      this.t = 4.4 * (L(6) ? 0.8 : 1) * this.s.cooldown;
+      const count = 2 + L(2) + L(5) + L(7) + this.s.amount;
+      const r = 50 * (1 + 0.25 * L(3) + 0.2 * L(8)) * this.s.area;
+      const dmg = (55 + 25 * L(4) + 35 * L(8)) * this.might;
+      const view = g.cameras.main.worldView;
+      for (let k = 0; k < count; k++) {
+        const j = h.randomIn(view);
+        const tx = j >= 0 ? h.x[j] : g.player.x + rand(-150, 150);
+        const ty = j >= 0 ? h.y[j] : g.player.y + rand(-100, 100);
+        const img = g.add.image(tx, ty, 'fireball').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FX).setVisible(false).setScale(2.2);
+        this.falling.push({ img, tx, ty, t: 0, delay: k * 0.18, r, dmg, marked: false });
+      }
+    }
+    const FALL = 0.6;
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const m = this.falling[i];
+      if (m.delay > 0) {
+        m.delay -= dt;
+        continue;
+      }
+      if (!m.marked) {
+        m.marked = true;
+        g.fx.decal(m.tx, m.ty, m.r * 0.9, 0xff5020, FALL, 0.05, 0.35);
+        m.img.setVisible(true);
+      }
+      m.t += dt;
+      const k = Math.min(1, m.t / FALL);
+      const sx = m.tx - 140 * (1 - k);
+      const sy = m.ty - 300 * (1 - k);
+      m.img.setPosition(sx, sy).setRotation(m.t * 10);
+      if (Math.random() < 0.9) {
+        g.fx.embers.emitParticleAt(sx, sy, 2);
+        if (Math.random() < 0.3) g.fx.smoke.emitParticleAt(sx, sy, 1);
+      }
+      if (k >= 1) {
+        m.img.destroy();
+        this.falling.splice(i, 1);
+        g.explode(m.tx, m.ty, m.r, m.dmg, this.src, 'fire', true);
+      }
+    }
+  }
+  destroy() {
+    for (const m of this.falling) m.img.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Hallowed Ground (aura)
+class Hallowed extends Weapon {
+  private t = 0;
+  private glow: Phaser.GameObjects.Image;
+  private ring: Phaser.GameObjects.Image;
+  private pulse = 0;
+  constructor(g: GameScene, def: WeaponDef, src: number) {
+    super(g, def, src);
+    this.glow = g.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe7a0).setAlpha(0.22).setDepth(DEPTH.GEMS - 1);
+    this.ring = g.add.image(0, 0, 'ring').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd060).setAlpha(0.3).setDepth(DEPTH.GEMS - 1);
+  }
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const p = g.player;
+    const r = 34 * (1 + 0.15 * L(2) + 0.15 * L(4) + 0.2 * L(7)) * this.s.area;
+    this.pulse += dt;
+    const breathe = 1 + Math.sin(this.pulse * 3) * 0.04;
+    this.glow.setPosition(p.x, p.y).setScale((r / 30) * breathe);
+    this.ring.setPosition(p.x, p.y).setScale((r / 58) * breathe);
+    this.t -= dt;
+    if (this.t > 0) return;
+    this.t = 0.45 * (L(5) ? 0.75 : 1) * this.s.cooldown;
+    const dmg = (4 + 2 * L(3) + 3 * L(6) + 4 * L(8)) * this.might;
+    g.hitCircle(p.x, p.y, r, dmg, this.src, 70);
+    g.fx.ring(p.x, p.y, r * 0.85, r * 1.02, 0xfff0b0, 0.3, 0.35);
+    sfx.aura();
+  }
+  destroy() {
+    this.glow.destroy();
+    this.ring.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Aegis Ward
+class AegisWard extends Weapon {
+  private imgs: Phaser.GameObjects.Image[] = [];
+  private glows: Phaser.GameObjects.Image[] = [];
+  private ang = Math.random() * Math.PI * 2;
+  private bossT = new Map<number, number>();
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    const count = 2 + L(2) + L(4) + L(6) + 2 * L(8) + this.s.amount;
+    const rad = 52 * (1 + 0.15 * L(3) + 0.15 * L(7)) * this.s.area;
+    const dmg = (8 + 4 * L(5) + 6 * L(7)) * this.might;
+    const knock = 380 * (1 + 0.3 * L(3));
+    const scale = (1 + 0.25 * L(6) + 0.25 * L(8)) * Math.sqrt(this.s.area);
+    // slower than the blades, and the other way round
+    this.ang -= dt * 1.8 * this.s.projSpeed;
+    while (this.imgs.length < count) {
+      this.glows.push(g.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe08a).setAlpha(0.35).setDepth(DEPTH.PROJ - 1));
+      this.imgs.push(g.add.image(0, 0, 'shield-tower_shield', 's').setDepth(DEPTH.PROJ));
+    }
+    while (this.imgs.length > count) {
+      this.imgs.pop()!.destroy();
+      this.glows.pop()!.destroy();
+    }
+    const now = g.clock;
+    const hitR = 9 * scale + 2;
+    for (let k = 0; k < count; k++) {
+      const a = this.ang + (k / count) * Math.PI * 2;
+      const x = p.x + Math.cos(a) * rad;
+      const y = p.y - 4 + Math.sin(a) * rad;
+      // the shield's face turned outward
+      this.imgs[k].setPosition(x, y).setRotation(a + Math.PI / 2).setScale(scale);
+      this.glows[k].setPosition(x, y).setScale(0.5 * scale);
+      const n = h.query(x, y, hitR, h.buf2, 64);
+      for (let q = 0; q < n; q++) {
+        const j = h.buf2[q];
+        if (h.shieldT[j] > now) continue;
+        h.shieldT[j] = now + 0.6;
+        // bashed away from you, not just from the shield
+        const dx = h.x[j] - p.x;
+        const dy = h.y[j] - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        h.damage(j, dmg, this.src, (dx / d) * knock, (dy / d) * knock);
+        g.fx.hitSpark(h.x[j], h.y[j]);
+        sfx.shieldBash();
+      }
+      for (const b of g.bosses) {
+        if (b.dead || (this.bossT.get(b.uid) ?? 0) > now) continue;
+        if ((b.x - x) ** 2 + (b.y - y) ** 2 < (b.def.r + hitR) ** 2) {
+          this.bossT.set(b.uid, now + 0.5);
+          b.damage(dmg * 2, this.src);
+          sfx.shieldBash();
+        }
+      }
+      // archer bolts and blood volleys stop dead on a shield
+      g.shots.clearIn(x, y, hitR + 2);
+    }
+  }
+  destroy() {
+    for (const i of this.imgs) i.destroy();
+    for (const i of this.glows) i.destroy();
+  }
+}
+
+/** globally unique ids for "hit once per cast" effects (novas, sweeps, lances) */
+let STAMP = 1;
+const nextStamp = () => STAMP++;
+
+// ------------------------------------------------------------------ Chain Lightning
+class ChainLightning extends Weapon {
+  private t = 0.5;
+  private out: number[] = [];
+  private hit = new Set<number>();
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    const chains = 1 + L(2) + L(5) + L(8) + this.s.amount;
+    const starts = h.nearestK(p.x, p.y, 200 * Math.sqrt(this.s.area), chains, this.out);
+    if (!starts.length) {
+      this.t = 0.25;
+      return;
+    }
+    this.t = (1.6 - 0.25 * L(8)) * this.s.cooldown;
+    const jumps = 8 + 4 * L(3) + 5 * L(6) + 8 * L(8);
+    const reach = 90 * Math.sqrt(this.s.area);
+    for (const first of starts) {
+      this.hit.clear();
+      let j = first;
+      let cx = p.x;
+      let cy = p.y - 6;
+      let dmg = (30 + 12 * L(4) + 20 * L(7)) * this.might;
+      const splash = 16 * Math.sqrt(this.s.area);
+      for (let n = 0; n <= jumps && j >= 0; n++) {
+        this.hit.add(j);
+        const tx = h.x[j];
+        const ty = h.y[j];
+        g.fx.bolt(cx, cy, tx, ty, 0x9ae8ff, n === 0 ? 2 : 1, 0.2);
+        g.fx.hitSpark(tx, ty);
+        // each strike crackles out into the bodies around it
+        g.hitCircle(tx, ty, splash, dmg * 0.4, this.src, 30);
+        h.damage(j, dmg, this.src, 0, 0);
+        dmg *= 0.95;
+        cx = tx;
+        cy = ty;
+        // the next link: nearest body not yet struck
+        const c = h.query(cx, cy, reach, h.buf2, 64);
+        let best = -1;
+        let bd = Infinity;
+        for (let q = 0; q < c; q++) {
+          const k = h.buf2[q];
+          if (this.hit.has(k)) continue;
+          const d = (h.x[k] - cx) ** 2 + (h.y[k] - cy) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = k;
+          }
+        }
+        j = best;
+      }
+      // a boss in reach of the last link takes a strike too
+      for (const b of g.bosses)
+        if (!b.dead && (b.x - cx) ** 2 + (b.y - cy) ** 2 < (reach + b.def.r) ** 2) {
+          g.fx.bolt(cx, cy, b.x, b.y - 10, 0x9ae8ff, 2, 0.2);
+          b.damage(dmg * 2, this.src);
+        }
+    }
+    g.fx.flash(p.x, p.y - 6, 4, 22, 0x9ae8ff, 0.18, 0.8);
+    sfx.zap();
+  }
+}
+
+// ------------------------------------------------------------------ Shock Nova
+interface ShockWave {
+  x: number;
+  y: number;
+  t: number;
+  delay: number;
+  r: number;
+  dmg: number;
+  id: number;
+  started: boolean;
+}
+class ShockNova extends Weapon {
+  private t = 0.6;
+  private waves: ShockWave[] = [];
+  private static GROW = 0.42;
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      // pulse speed: faster at levels 3 and 6
+      this.t = 2 * Math.pow(0.82, L(3) + L(6)) * this.s.cooldown;
+      // spell echo: extra rings right behind the first
+      const echoes = L(2) + L(5) + L(8) + this.s.amount;
+      const r = 130 * (1 + 0.2 * L(8)) * this.s.area;
+      const dmg = (18 + 10 * L(4) + 16 * L(7)) * this.might;
+      for (let e = 0; e <= echoes; e++) this.waves.push({ x: p.x, y: p.y, t: 0, delay: e * 0.25, r, dmg: dmg * (e ? 0.9 : 1), id: nextStamp(), started: false });
+    }
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i];
+      if (w.delay > 0) {
+        w.delay -= dt;
+        continue;
+      }
+      if (!w.started) {
+        // each ring leaves from where you are now (echoes follow you)
+        w.started = true;
+        w.x = p.x;
+        w.y = p.y;
+        g.fx.ring(w.x, w.y, 6, w.r, 0xb8e0ff, ShockNova.GROW + 0.05, 1);
+        g.fx.flash(w.x, w.y, 4, 26, 0x9ad0ff, 0.2, 0.9);
+        sfx.shock();
+      }
+      w.t += dt;
+      const k = Math.min(1, w.t / ShockNova.GROW);
+      const rr = w.r * (1 - (1 - k) * (1 - k));
+      // crackling arcs along the front
+      for (let c = 0; c < 3; c++) {
+        const a = Math.random() * Math.PI * 2;
+        const a2 = a + (Math.random() - 0.5) * 0.5;
+        g.fx.bolt(w.x + Math.cos(a) * (rr - 6), w.y + Math.sin(a) * (rr - 6), w.x + Math.cos(a2) * (rr + 4), w.y + Math.sin(a2) * (rr + 4), 0xc8e8ff, 1, 0.08);
+      }
+      const n = h.query(w.x, w.y, rr, h.buf2);
+      for (let q = 0; q < n; q++) {
+        const j = h.buf2[q];
+        if (h.stamp[j] === w.id) continue;
+        h.stamp[j] = w.id;
+        const dx = h.x[j] - w.x;
+        const dy = h.y[j] - w.y;
+        const d = Math.hypot(dx, dy) || 1;
+        h.damage(j, w.dmg, this.src, (dx / d) * 70, (dy / d) * 70);
+        g.fx.hitSpark(h.x[j], h.y[j]);
+      }
+      for (const b of g.bosses)
+        if (!b.dead && b.stamp !== w.id && (b.x - w.x) ** 2 + (b.y - w.y) ** 2 < (rr + b.def.r) ** 2) {
+          b.stamp = w.id;
+          b.damage(w.dmg, this.src);
+        }
+      if (k >= 1) this.waves.splice(i, 1);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Reaper's Sweep
+class ReaperSweep extends Weapon {
+  private t = 0.8;
+  private sweeps: { t: number; delay: number; a0: number; dir: number; r: number; dmg: number; id: number; prev: number }[] = [];
+  private img: Phaser.GameObjects.Image;
+  private gfx: Phaser.GameObjects.Graphics;
+  private static DUR = 0.34;
+  constructor(g: GameScene, def: WeaponDef, src: number) {
+    super(g, def, src);
+    this.img = g.add.image(0, 0, 'weapon-bone_scythe', 'r0').setDepth(DEPTH.PROJ).setVisible(false);
+    this.gfx = g.add.graphics().setDepth(DEPTH.PROJ - 1).setBlendMode(Phaser.BlendModes.ADD);
+  }
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      this.t = 2.6 * (L(5) ? 0.75 : 1) * this.s.cooldown;
+      const n = 1 + L(2) + L(8) + this.s.amount;
+      const r = 64 * (1 + 0.2 * L(3) + 0.2 * L(6)) * this.s.area;
+      const dmg = (40 + 18 * L(4) + 30 * L(7)) * this.might;
+      const a0 = Math.atan2(p.aimY, p.aimX);
+      for (let k = 0; k < n; k++) this.sweeps.push({ t: 0, delay: k * 0.22, a0: a0 + k * Math.PI, dir: k % 2 ? -1 : 1, r, dmg, id: nextStamp(), prev: 0 });
+    }
+    this.gfx.clear();
+    let shown = false;
+    for (let i = this.sweeps.length - 1; i >= 0; i--) {
+      const s = this.sweeps[i];
+      if (s.delay > 0) {
+        s.delay -= dt;
+        if (s.delay <= 0) sfx.sweep();
+        continue;
+      }
+      if (s.t === 0) sfx.sweep();
+      s.t += dt;
+      const k = Math.min(1, s.t / ReaperSweep.DUR);
+      const TAU = Math.PI * 2;
+      // hits: everything whose angle the blade passed this frame
+      const c = h.query(p.x, p.y, s.r + 6, h.buf2);
+      for (let q = 0; q < c; q++) {
+        const j = h.buf2[q];
+        if (h.stamp[j] === s.id) continue;
+        const dx = h.x[j] - p.x;
+        const dy = h.y[j] - p.y;
+        let rel = ((Math.atan2(dy, dx) - s.a0) * s.dir) % TAU;
+        if (rel < 0) rel += TAU;
+        if (rel < s.prev * TAU - 0.05 || rel > k * TAU + 0.05) continue;
+        h.stamp[j] = s.id;
+        const d = Math.hypot(dx, dy) || 1;
+        h.damage(j, s.dmg, this.src, (dx / d) * 60, (dy / d) * 60);
+      }
+      for (const b of g.bosses)
+        if (!b.dead && b.stamp !== s.id && (b.x - p.x) ** 2 + (b.y - p.y) ** 2 < (s.r + b.def.r) ** 2 && k > 0.5) {
+          b.stamp = s.id;
+          b.damage(s.dmg, this.src);
+        }
+      s.prev = k;
+      // visuals: the scythe at the edge of its arc, a fading crescent behind it
+      const a = s.a0 + s.dir * k * TAU;
+      const deg = (a * 180) / Math.PI;
+      const idx = (((Math.round(deg / 5) % 72) + 72) % 72) | 0;
+      this.img
+        .setVisible(true)
+        .setFrame(`r${idx}`)
+        .setPosition(p.x, p.y - 4)
+        .setScale(s.r / 24);
+      shown = true;
+      const tail = Math.min(k, 0.45) * TAU;
+      for (let w = 0; w < 3; w++) {
+        const rr = s.r * (0.55 + w * 0.2);
+        this.gfx.lineStyle(4 - w, w === 2 ? 0xffffff : 0xd0b8ff, 0.55 - w * 0.12);
+        this.gfx.beginPath();
+        this.gfx.arc(p.x, p.y - 4, rr, a - s.dir * tail, a, s.dir < 0);
+        this.gfx.strokePath();
+      }
+      if (k >= 1) this.sweeps.splice(i, 1);
+    }
+    if (!shown) this.img.setVisible(false);
+  }
+  destroy() {
+    this.img.destroy();
+    this.gfx.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Venom Mire
+interface Pool {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  life: number;
+  tick: number;
+  dmg: number;
+  disc: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
+}
+class VenomMire extends Weapon {
+  private t = 0.8;
+  private pools: Pool[] = [];
+  private out: number[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const near = h.nearestK(p.x, p.y, 240, 20, this.out);
+      if (!near.length) this.t = 0.3;
+      else {
+        this.t = 3 * this.s.cooldown;
+        const n = 1 + L(2) + L(5) + this.s.amount;
+        const r = 30 * (1 + 0.25 * L(3) + 0.25 * L(6) + 0.5 * L(8)) * this.s.area;
+        const life = 3 * (1 + 0.5 * L(4) + 0.5 * L(8)) * this.s.duration;
+        const dmg = (6 + 4 * L(4) + 7 * L(7)) * this.might;
+        for (let k = 0; k < n; k++) {
+          const j = near[Math.floor(Math.random() * near.length)];
+          const x = h.x[j] + rand(-12, 12);
+          const y = h.y[j] + rand(-12, 12);
+          const disc = g.add.image(x, y, 'disc').setTint(0x3a8a20).setAlpha(0).setScale(r / 62).setDepth(DEPTH.TELEGRAPH);
+          const glow = g.add.image(x, y, 'glow').setTint(0x80ff40).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setScale(r / 26).setDepth(DEPTH.TELEGRAPH + 1);
+          this.pools.push({ x, y, r, t: 0, life, tick: 0, dmg, disc, glow });
+          g.fx.venomE.explode(Math.round(10 * g.fx.quality), x, y);
+        }
+        sfx.poison();
+      }
+    }
+    for (let i = this.pools.length - 1; i >= 0; i--) {
+      const o = this.pools[i];
+      o.t += dt;
+      const fadeIn = Math.min(1, o.t / 0.2);
+      const fadeOut = Math.min(1, (o.life - o.t) / 0.4);
+      const a = Math.max(0, Math.min(fadeIn, fadeOut));
+      o.disc.setAlpha(0.3 * a);
+      o.glow.setAlpha((0.16 + Math.sin(o.t * 8) * 0.04) * a);
+      if (Math.random() < 0.5 * g.fx.quality) g.fx.venomE.emitParticleAt(o.x + rand(-o.r, o.r) * 0.7, o.y + rand(-o.r, o.r) * 0.5, 1);
+      o.tick -= dt;
+      if (o.tick <= 0) {
+        o.tick = 0.3;
+        g.hitCircle(o.x, o.y, o.r, o.dmg, this.src, 0);
+      }
+      if (o.t >= o.life) {
+        o.disc.destroy();
+        o.glow.destroy();
+        this.pools.splice(i, 1);
+      }
+    }
+  }
+  destroy() {
+    for (const o of this.pools) {
+      o.disc.destroy();
+      o.glow.destroy();
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Radiant Lance
+class RadiantLance extends Weapon {
+  private t = 0.6;
+  private beams: { x: number; y: number; a: number; len: number; w: number; t: number }[] = [];
+  private gfx: Phaser.GameObjects.Graphics;
+  constructor(g: GameScene, def: WeaponDef, src: number) {
+    super(g, def, src);
+    this.gfx = g.add.graphics().setDepth(DEPTH.PROJ).setBlendMode(Phaser.BlendModes.ADD);
+  }
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const target = h.nearest(p.x, p.y, 300);
+      if (target < 0) this.t = 0.3;
+      else {
+        this.t = 2.2 * this.s.cooldown;
+        const n = 1 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+        const len = 280 * (1 + 0.2 * L(6)) * this.s.area;
+        const w = 9 * (1 + 0.35 * L(3) + 0.35 * L(6)) * Math.sqrt(this.s.area);
+        const dmg = (40 + 20 * L(4) + 32 * L(7)) * this.might;
+        const base = Math.atan2(h.y[target] - p.y, h.x[target] - p.x);
+        for (let k = 0; k < n; k++) {
+          const a = base + (k === 0 ? 0 : (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI * 2) / Math.max(n, 3));
+          this.fire(p.x, p.y - 6, a, len, w, dmg);
+        }
+        sfx.lance();
+      }
+    }
+    // the beams linger a moment and fade
+    this.gfx.clear();
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i];
+      b.t += dt;
+      const k = 1 - b.t / 0.3;
+      if (k <= 0) {
+        this.beams.splice(i, 1);
+        continue;
+      }
+      const ex = b.x + Math.cos(b.a) * b.len;
+      const ey = b.y + Math.sin(b.a) * b.len;
+      this.gfx.lineStyle(b.w * 2.2 * k, 0xffb040, 0.25 * k).lineBetween(b.x, b.y, ex, ey);
+      this.gfx.lineStyle(b.w * k, 0xffe7a0, 0.7 * k).lineBetween(b.x, b.y, ex, ey);
+      this.gfx.lineStyle(Math.max(1, b.w * 0.35 * k), 0xffffff, k).lineBetween(b.x, b.y, ex, ey);
+    }
+  }
+  private fire(x: number, y: number, a: number, len: number, w: number, dmg: number) {
+    const g = this.g;
+    const h = g.horde;
+    const id = nextStamp();
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    for (let s = 6; s < len; s += w * 1.2) {
+      const cx = x + ca * s;
+      const cy = y + sa * s;
+      const c = h.query(cx, cy, w, h.buf2);
+      for (let q = 0; q < c; q++) {
+        const j = h.buf2[q];
+        if (h.stamp[j] === id) continue;
+        h.stamp[j] = id;
+        h.damage(j, dmg, this.src, ca * 90, sa * 90);
+      }
+    }
+    for (const b of g.bosses) {
+      if (b.dead) continue;
+      const t = Math.max(0, Math.min(len, (b.x - x) * ca + (b.y - y) * sa));
+      if ((x + ca * t - b.x) ** 2 + (y + sa * t - b.y) ** 2 < (w + b.def.r) ** 2) b.damage(dmg, this.src);
+    }
+    this.beams.push({ x, y, a, len, w, t: 0 });
+    g.fx.flash(x, y, 6, 30, 0xffe7a0, 0.25, 1);
+    for (let s = 0; s < 6; s++) g.fx.sparks.emitParticleAt(x + ca * len * Math.random(), y + sa * len * Math.random(), 2);
+  }
+  destroy() {
+    this.gfx.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Soul Vortex
+interface Vortex {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  tick: number;
+  dmg: number;
+  boom: number;
+  /** most enemies it pulls at once */
+  cap: number;
+  rings: Phaser.GameObjects.Image[];
+  glow: Phaser.GameObjects.Image;
+}
+class SoulVortex extends Weapon {
+  private t = 1.5;
+  private list: Vortex[] = [];
+  private static LIFE = 2.2;
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const view = g.cameras.main.worldView;
+      const n = 1 + L(2) + L(8) + this.s.amount;
+      let made = 0;
+      for (let k = 0; k < n; k++) {
+        const j = h.randomIn(view);
+        if (j < 0) continue;
+        made++;
+        const x = h.x[j];
+        const y = h.y[j];
+        const r = 70 * (1 + 0.2 * L(3) + 0.2 * L(6)) * this.s.area;
+        const rings = [0, 1].map((m) =>
+          g.add
+            .image(x, y, 'ring')
+            .setTint(m ? 0xd08aff : 0x6a3aff)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setAlpha(0)
+            .setDepth(DEPTH.FX - 2),
+        );
+        const glow = g.add.image(x, y, 'glow').setTint(0x9a5aff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(DEPTH.FX - 2);
+        this.list.push({ x, y, r, t: 0, tick: 0, dmg: (4 + 3 * L(4)) * this.might, boom: (60 + 30 * L(4) + 50 * L(7)) * this.might, rings, glow, cap: 90 + 30 * this.level });
+      }
+      this.t = made ? 6 * (L(5) ? 0.8 : 1) * this.s.cooldown : 0.4;
+      if (made) sfx.vortex();
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const v = this.list[i];
+      v.t += dt;
+      const k = v.t / SoulVortex.LIFE;
+      // pull everything nearby into the eye
+      // a vortex can only hold so many souls (more per level) – it no longer drags the whole
+      // screen into one clump for its own implosion and starves your close-range spells
+      const pullR = v.r * 1.5;
+      const c = h.query(v.x, v.y, pullR, h.buf2, v.cap);
+      const pull = 220 * dt * 8;
+      for (let q = 0; q < c; q++) {
+        const j = h.buf2[q];
+        const dx = v.x - h.x[j];
+        const dy = v.y - h.y[j];
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 6) continue;
+        // inward plus a swirl
+        h.kx[j] += ((dx / d) * 0.8 - (dy / d) * 0.6) * pull;
+        h.ky[j] += ((dy / d) * 0.8 + (dx / d) * 0.6) * pull;
+      }
+      v.tick -= dt;
+      if (v.tick <= 0) {
+        v.tick = 0.35;
+        g.hitCircle(v.x, v.y, v.r * 0.5, v.dmg, this.src, 0);
+      }
+      const a = Math.min(1, v.t / 0.25);
+      v.rings[0].setAlpha(0.7 * a).setRotation(-v.t * 6).setScale((v.r / 58) * (1 - 0.3 * k));
+      v.rings[1].setAlpha(0.5 * a).setRotation(v.t * 9).setScale((v.r / 58) * (0.6 - 0.25 * k));
+      v.glow.setAlpha(0.5 * a).setScale((v.r / 30) * 0.6);
+      if (Math.random() < 0.8 * g.fx.quality) {
+        const ang = Math.random() * Math.PI * 2;
+        g.fx.motes.emitParticleAt(v.x + Math.cos(ang) * v.r, v.y + Math.sin(ang) * v.r, 1);
+      }
+      if (k >= 1) {
+        // implosion
+        this.implode(v);
+        g.fx.ring(v.x, v.y, v.r, 8, 0xd08aff, 0.3, 1);
+        for (const r of v.rings) r.destroy();
+        v.glow.destroy();
+        this.list.splice(i, 1);
+      }
+    }
+  }
+  /** the implosion: full damage in the eye, half at the edge */
+  private implode(v: Vortex) {
+    const g = this.g;
+    const h = g.horde;
+    const R = v.r * 0.8;
+    g.fx.explosion(v.x, v.y, R, 'soul');
+    sfx.explosion(true);
+    const n = h.query(v.x, v.y, R, h.buf2);
+    for (let q = 0; q < n; q++) {
+      const j = h.buf2[q];
+      const dx = h.x[j] - v.x;
+      const dy = h.y[j] - v.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const k = 1 - 0.5 * Math.min(1, d / R);
+      h.damage(j, v.boom * k, this.src, (dx / d) * 150, (dy / d) * 150);
+    }
+    for (const b of g.bosses) if (!b.dead && (b.x - v.x) ** 2 + (b.y - v.y) ** 2 < (R + b.def.r) ** 2) b.damage(v.boom, this.src);
+  }
+
+  destroy() {
+    for (const v of this.list) {
+      for (const r of v.rings) r.destroy();
+      v.glow.destroy();
+    }
+  }
+}
+
+export const WEAPONS: WeaponDef[] = [
+  {
+    id: 'bolt',
+    name: 'Soul Bolt',
+    icon: 'spell:bolt',
+    max: 8,
+    desc: ['Lost souls hunt the nearest foes.', '+1 bolt', '+5 damage', '+1 bolt', 'Pierces +1', '+1 bolt', '+6 damage', 'Pierces +1, fires faster'],
+    make: (g, d, s) => new SoulBolt(g, d, s),
+  },
+  {
+    id: 'ember',
+    name: 'Ember Orb',
+    icon: 'spell:ember',
+    max: 8,
+    desc: ['Hurls orbs of flame that burst on impact.', '+1 orb', '+25% blast radius', '+10 damage', '+1 orb', '+25% blast radius', '+16 damage', '+2 orbs'],
+    make: (g, d, s) => new EmberOrb(g, d, s),
+  },
+  {
+    id: 'blades',
+    name: 'Spectral Blades',
+    icon: 'spell:blades',
+    max: 8,
+    desc: ['Swords circle you, cutting all they pass.', '+1 blade', '+6 damage, wider orbit', '+1 blade', 'Spins faster', '+1 blade', '+10 damage, wider orbit', '+2 blades'],
+    make: (g, d, s) => new Blades(g, d, s),
+  },
+  {
+    id: 'axes',
+    name: 'Ashen Axes',
+    icon: 'spell:axes',
+    max: 8,
+    desc: ['Hurls axes that cleave out and fly back.', '+1 axe', '+10 damage', 'Cleaves +6 more', '+1 axe', '+12 damage', '+1 axe', 'Bigger axes'],
+    make: (g, d, s) => new Axes(g, d, s),
+  },
+  {
+    id: 'knives',
+    name: 'Hunter Knives',
+    icon: 'spell:knives',
+    max: 8,
+    desc: ['A stream of knives where you are heading.', '+1 knife', '+1 knife', '+5 damage', 'Pierces +1', '+1 knife, throws faster', '+6 damage', '+2 knives, pierces +1'],
+    make: (g, d, s) => new Knives(g, d, s),
+  },
+  {
+    id: 'frost',
+    name: 'Frost Nova',
+    icon: 'spell:frost',
+    max: 8,
+    desc: ['A freezing blast that locks foes in ice.', '+22% radius', '+7 damage', 'Freezes longer', 'Casts faster', '+22% radius', '+12 damage', 'Casts twice'],
+    make: (g, d, s) => new FrostNova(g, d, s),
+  },
+  {
+    id: 'storm',
+    name: 'Storm Call',
+    icon: 'spell:storm',
+    max: 8,
+    desc: ['Lightning strikes and arcs between foes.', '+1 strike', '+14 damage', '+1 arc', '+1 strike', 'Strikes faster', '+2 arcs, +12 damage', '+2 strikes'],
+    make: (g, d, s) => new Storm(g, d, s),
+  },
+  {
+    id: 'meteor',
+    name: 'Ashfall',
+    icon: 'spell:meteor',
+    max: 8,
+    desc: ['Burning stars crash into the horde.', '+1 meteor', '+25% blast radius', '+25 damage', '+1 meteor', 'Falls more often', '+1 meteor', '+35 damage, bigger blasts'],
+    make: (g, d, s) => new Ashfall(g, d, s),
+  },
+  {
+    id: 'aura',
+    name: 'Hallowed Ground',
+    icon: 'spell:aura',
+    max: 8,
+    desc: ['Holy light burns all who come close.', 'Wider', '+2 damage', 'Wider', 'Burns faster', '+3 damage', 'Much wider', '+4 damage'],
+    make: (g, d, s) => new Hallowed(g, d, s),
+  },
+  {
+    id: 'chain',
+    name: 'Chain Lightning',
+    icon: 'spell:chain',
+    max: 8,
+    desc: ['A bolt leaps from you through a line of foes.', '+1 chain', '+4 jumps', '+12 damage', '+1 chain', '+5 jumps', '+20 damage', '+1 chain, +8 jumps, casts faster'],
+    make: (g, d, s) => new ChainLightning(g, d, s),
+  },
+  {
+    id: 'scythe',
+    name: "Reaper's Sweep",
+    icon: 'spell:scythe',
+    max: 8,
+    desc: ['A great scythe reaps a full circle around you.', '+1 sweep (reverse)', '+20% reach', '+18 damage', 'Sweeps more often', '+20% reach', '+30 damage', '+1 sweep'],
+    make: (g, d, s) => new ReaperSweep(g, d, s),
+  },
+  {
+    id: 'venom',
+    name: 'Venom Mire',
+    icon: 'spell:venom',
+    max: 8,
+    desc: ['Poison pools burn all who wade through.', '+1 pool', '+25% pool size', '+4 damage, lasts longer', '+1 pool', '+25% pool size', '+7 damage', 'Huge, long-lasting pools'],
+    make: (g, d, s) => new VenomMire(g, d, s),
+  },
+  {
+    id: 'lance',
+    name: 'Radiant Lance',
+    icon: 'spell:lance',
+    max: 8,
+    desc: ['A beam of light pierces everything in a line.', '+1 lance', 'Wider beam', '+20 damage', '+1 lance', 'Wider and longer', '+32 damage', '+2 lances'],
+    make: (g, d, s) => new RadiantLance(g, d, s),
+  },
+  {
+    id: 'vortex',
+    name: 'Soul Vortex',
+    icon: 'spell:vortex',
+    max: 8,
+    desc: ['A vortex drags the horde in, then implodes.', '+1 vortex', '+20% size', 'Stronger pull and implosion', 'Opens more often', '+20% size', '+50 implosion damage', '+1 vortex'],
+    make: (g, d, s) => new SoulVortex(g, d, s),
+  },
+  {
+    id: 'aegis',
+    name: 'Aegis Ward',
+    icon: 'spell:aegis',
+    max: 8,
+    desc: ['Shields circle you and bash the horde away. They block enemy shots.', '+1 shield', 'Harder bash, wider orbit', '+1 shield', '+4 damage', '+1 shield, bigger shields', '+6 damage, wider orbit', '+2 shields, bigger shields'],
+    make: (g, d, s) => new AegisWard(g, d, s),
+  },
+  {
+    id: 'shock',
+    name: 'Shock Nova',
+    icon: 'spell:shock',
+    max: 8,
+    desc: ['Rings of lightning pulse out from you.', '+1 echo', 'Pulses faster', '+10 damage', '+1 echo', 'Pulses faster', '+16 damage', '+1 echo, wider rings'],
+    make: (g, d, s) => new ShockNova(g, d, s),
+  },
+];
+
+/** stats index for the ember-shard screen blast */
+export const SRC_BLAST = WEAPONS.length;
