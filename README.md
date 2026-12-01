@@ -15,7 +15,7 @@ npm run typecheck
 
 | | Keyboard | Touch |
 |---|---|---|
-| Move | WASD / arrows | drag anywhere (floating stick) |
+| Move | WASD / arrows | thumb in the bottom-left: a floating stick appears where it lands |
 | Pick a level-up card | 1 – 4, or click | tap |
 | Take a chest's loot | Enter / Space, or click | tap |
 | Pause | Esc / P | ❚❚ |
@@ -30,7 +30,12 @@ The title screen has:
 - **Shop**: spend banked gold.
 - **Toggles**: sound, music and floating damage numbers.
 
-The game plays in landscape or portrait. The shorter side of the screen is always 360 game pixels.
+**On phones the game is always landscape.** As in the other Ash & Hollow games, a phone held upright
+gets the whole app turned 90° with CSS (`src/fakeLandscape.ts`), because iOS won't let web pages lock
+the orientation. On Android the first tap also goes fullscreen and locks landscape. The joystick sits
+where it does in the other games: a faint ring marks its resting place 48 px from the left and 40 px
+from the bottom, and the stick follows your thumb anywhere in the bottom-left zone (42% × 72% of the
+screen). The shorter side of the game is always 360 game pixels.
 
 ## A run
 

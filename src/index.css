@@ -303,17 +303,15 @@ button {
 .page-dots i.on {
   background: var(--gold);
 }
-@media (max-width: 520px) {
-  .roster {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    flex: 1;
-  }
-  .char {
-    width: auto;
-  }
-  .page-arrow {
-    width: 26px;
-  }
+html.narrow .roster {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1;
+}
+html.narrow .char {
+  width: auto;
+}
+html.narrow .page-arrow {
+  width: 26px;
 }
 .char {
   background: var(--panel);
@@ -523,8 +521,8 @@ button {
 .hud-top {
   position: absolute;
   top: 18px;
-  left: 8px;
-  right: 8px;
+  left: calc(8px + var(--safe-l));
+  right: calc(8px + var(--safe-r));
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -904,38 +902,92 @@ button {
 
 /* ---------------------------------------------------------------- touch */
 
-.stick-layer {
+.joy-zone {
   position: absolute;
-  inset: 0;
+  left: 0;
+  bottom: 0;
+  width: 42%;
+  height: 72%;
   touch-action: none;
 }
-.stick {
+.joy-hint {
   position: absolute;
-  width: 100px;
-  height: 100px;
-  margin: -50px 0 0 -50px;
+  left: calc(48px + var(--safe-l));
+  bottom: 40px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
-  border: 2px solid rgba(232, 184, 96, 0.35);
-  background: rgba(0, 0, 0, 0.2);
-  display: grid;
-  place-items: center;
+  border: 2px solid rgba(232, 224, 204, 0.12);
   pointer-events: none;
 }
-.stick .knob {
-  width: 40px;
-  height: 40px;
+/* the base sits under the thumb; the zone is the positioning box (it fills the app's bottom-left) */
+.joy-base {
+  position: fixed;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
   border-radius: 50%;
-  background: rgba(232, 184, 96, 0.45);
+  border: 2px solid rgba(232, 224, 204, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.joy-knob {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(232, 224, 204, 0.35);
+  border: 1px solid rgba(232, 224, 204, 0.5);
 }
 
-@media (max-height: 520px) {
-  .title-card {
-    gap: 8px;
-  }
-  .char-info {
-    display: none;
-  }
-  .clock {
-    font-size: 20px;
-  }
+/* small screens: classes set by fakeLandscape.ts from the app's own (possibly rotated) size */
+html.short .title-card {
+  gap: 6px;
+}
+html.short .title-card h1 {
+  font-size: 34px;
+}
+html.short .tagline, html.short .hint, html.short .char-info {
+  display: none;
+}
+html.short .char {
+  height: 96px;
+}
+html.short .clock {
+  font-size: 20px;
+}
+html.short .modal {
+  gap: 8px;
+  justify-content: flex-start;
+}
+html.short .modal h2 {
+  font-size: 24px;
+}
+html.short .card {
+  padding: 6px 10px;
+}
+
+/* ------------------------------------------------------- forced landscape */
+/* A phone held upright (or held there by the iPhone rotation lock) gets the whole app turned 90° clockwise
+   – see fakeLandscape.ts. The app is laid out at the swapped size, so everything inside is plain landscape;
+   position: fixed children are positioned against the transformed .app, so they turn with it. */
+html.fake-landscape .app {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: var(--vh);
+  height: var(--vw);
+  transform-origin: 0 0;
+  transform: translateX(var(--vw)) rotate(90deg);
+}
+/* turned clockwise, the screen's top edge (notch) is the app's left and its bottom (home bar) the right */
+:root {
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+html.fake-landscape {
+  --safe-l: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px);
 }
