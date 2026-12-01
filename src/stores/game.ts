@@ -36,6 +36,8 @@ export interface Hud {
   fps: number;
   gold: number;
   fieldMs: number;
+  /** 0..1 */
+  momentum: number;
 }
 
 export interface DamageRow {
@@ -81,7 +83,7 @@ interface GameState {
 
 export const useGame = create<GameState>((set) => ({
   screen: 'title',
-  hud: { hp: 100, maxHp: 100, xp: 0, xpNext: 1, level: 1, time: 0, kills: 0, enemies: 0, fps: 60, gold: 0, fieldMs: 0 },
+  hud: { hp: 100, maxHp: 100, xp: 0, xpNext: 1, level: 1, time: 0, kills: 0, enemies: 0, fps: 60, gold: 0, fieldMs: 0, momentum: 0 },
   weapons: [],
   passives: [],
   offers: [],

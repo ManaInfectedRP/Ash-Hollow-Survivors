@@ -50,6 +50,10 @@ screen). The shorter side of the game is always 360 game pixels.
 - **Chests** (from elites, bosses, shrines and the Gilded Wanderer) hand out 1, 3 or 5 upgrades. They never prestige a spell for you.
 - **The finale:** the Ashen King arrives at 15:00, and killing him wins the run. Past 15:00 the horde keeps getting tougher.
 - **Gold** is banked when the run ends or when you give up.
+- **Keep moving.** *Momentum* (the bar under the timer) fills over ~8 s of walking and drains once you
+  stand still: at full it gives +30% XP and +20% spell damage. Stay inside a ~40 px circle for 4 s and
+  the *Grasping Dead* come: a red mark under your feet, then hands from the ground (8 damage + 1.5 per
+  minute, a brief slow), repeating every 1.6 s until you step away.
 
 ### Heroes
 

@@ -556,6 +556,7 @@ export class GameScene extends Phaser.Scene {
           kills: this.kills,
           enemies: this.horde.alive,
           fps: Math.round(this.fpsAvg),
+          momentum: p.momentum,
           gold: this.arsenal.gold,
           fieldMs: this.field.buildMs,
         },

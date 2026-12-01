@@ -4,6 +4,7 @@ import type { CharacterDef } from '../data/characters';
 import type { GameScene } from '../scenes/GameScene';
 import { stick } from '../bus';
 import { sfx } from '../systems/Sfx';
+import { useGame } from '../../stores/game';
 import { SRC_BLAST } from '../weapons/weapons';
 
 export interface Stats {
@@ -77,6 +78,17 @@ export class Player {
   /** seconds of frost slow left */
   private slowT = 0;
   private revivesUsed = 0;
+  /**
+   * Momentum 0..1: fills while you keep moving (~8 s), drains once you stand still. At full: +30% XP
+   * and +20% spell damage.
+   */
+  momentum = 0;
+  /** seconds spent inside a small circle (STILL_R) – the Grasping Dead come after GRASP_AFTER */
+  stillT = 0;
+  private anchorX = 0;
+  private anchorY = 0;
+  private graspCd = 0;
+  private warned = false;
   private hurtT = 0;
   private sprite: Phaser.GameObjects.Sprite;
   private weapon: Phaser.GameObjects.Image;
@@ -150,12 +162,72 @@ export class Player {
 
   gainXp(v: number) {
     if (this.dead) return;
-    this.xp += v * this.stats.growth;
+    this.xp += v * this.stats.growth * (1 + 0.3 * this.momentum);
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
       this.level++;
       this.xpNext = xpFor(this.level);
       this.g.queueLevelUp();
+    }
+  }
+
+  /** Momentum for moving, the Grasping Dead for standing still. */
+  private updateStillness(dt: number) {
+    const g = this.g;
+    const STILL_R = 40;
+    const GRASP_AFTER = 4;
+    if ((this.x - this.anchorX) ** 2 + (this.y - this.anchorY) ** 2 > STILL_R * STILL_R) {
+      this.anchorX = this.x;
+      this.anchorY = this.y;
+      this.stillT = 0;
+    } else this.stillT += dt;
+    // ~8 s of walking fills it; once still for a second it drains in ~4 s
+    if (this.moving && this.stillT < 1) this.momentum = Math.min(1, this.momentum + dt / 8);
+    else if (this.stillT >= 1) this.momentum = Math.max(0, this.momentum - dt / 4);
+    if (this.momentum > 0.6 && Math.random() < this.momentum * 0.4) g.fx.embers.emitParticleAt(this.x + (Math.random() - 0.5) * 10, this.y + this.hh - 2, 1);
+
+    if (g.attract) return;
+    this.graspCd -= dt;
+    if (this.stillT < GRASP_AFTER || this.graspCd > 0) return;
+    // the dead reach up where you stand: a mark, then hands from the ground
+    this.graspCd = 1.6;
+    const gx = this.x;
+    const gy = this.y;
+    g.fx.decal(gx, gy + 4, 22, 0xff2030, 0.9, 0.15, 0.6);
+    if (!this.warned) {
+      this.warned = true;
+      useGame.getState().set({ toast: { text: 'The dead grasp at those who stand still – keep moving!', id: performance.now() } });
+    }
+    // erupts on the game clock (not real time), so it never lands during a level-up or pause
+    this.grasps.push({ x: gx, y: gy, t: 0.9 });
+  }
+
+  /** pending hands from the ground */
+  private grasps: { x: number; y: number; t: number }[] = [];
+
+  private updateGrasps(dt: number) {
+    const g = this.g;
+    for (let i = this.grasps.length - 1; i >= 0; i--) {
+      const gr = this.grasps[i];
+      gr.t -= dt;
+      if (gr.t > 0) continue;
+      this.grasps.splice(i, 1);
+      if (this.dead || g.attract) continue;
+      const { x: gx, y: gy } = gr;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + Math.random();
+        const hx = gx + Math.cos(a) * 9;
+        const hy = gy + Math.sin(a) * 6 + 6;
+        const img = g.add.image(hx, hy, 'eye-tendril').setOrigin(0.5, 1).setScale(0.9, 0).setDepth(DEPTH.PLAYER + 1);
+        g.tweens.add({ targets: img, scaleY: 0.9, duration: 90, yoyo: true, hold: 260, onComplete: () => img.destroy() });
+      }
+      g.fx.smoke.emitParticleAt(gx, gy + 6, 4);
+      sfx.bones();
+      if ((this.x - gx) ** 2 + (this.y - gy) ** 2 < 22 * 22) {
+        const minutes = g.director.t / 60;
+        this.hurt(8 + minutes * 1.5);
+        this.slow(0.6);
+      }
     }
   }
 
@@ -222,6 +294,8 @@ export class Player {
     }
 
     if (this.invuln > 0) this.invuln -= dt;
+    this.updateStillness(dt);
+    this.updateGrasps(dt);
     if (this.slowT > 0) {
       this.slowT -= dt;
       if (Math.random() < 0.3) this.g.fx.frostE.emitParticleAt(this.x + (Math.random() - 0.5) * 10, this.y + 6, 1);

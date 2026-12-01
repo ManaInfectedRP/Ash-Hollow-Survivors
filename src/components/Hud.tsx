@@ -71,7 +71,12 @@ export function Hud() {
             ))}
           </div>
         </div>
-        <div className="clock">{fmtTime(hud.time)}</div>
+        <div className="clock">
+          {fmtTime(hud.time)}
+          <div className={`momentum ${hud.momentum >= 0.999 ? 'full' : ''}`} title="Momentum: keep moving for up to +30% XP and +20% damage">
+            <div className="fill" style={{ width: `${hud.momentum * 100}%` }} />
+          </div>
+        </div>
         <div className="counters">
           <div className="kills">
             <span className="skull">☠</span> {fmtNum(hud.kills)}

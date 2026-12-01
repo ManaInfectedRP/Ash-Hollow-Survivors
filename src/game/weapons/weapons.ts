@@ -30,7 +30,7 @@ export abstract class Weapon {
   }
   /** damage multiplier: the player's might times the spell's prestige bonus */
   get might() {
-    return this.g.player.stats.might * Math.pow(PRESTIGE_MUL, this.prestige) * this.g.buffMight;
+    return this.g.player.stats.might * Math.pow(PRESTIGE_MUL, this.prestige) * this.g.buffMight * (1 + 0.2 * this.g.player.momentum);
   }
   /** back to level 1 with a permanent damage bonus */
   doPrestige() {
