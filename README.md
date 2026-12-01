@@ -2,7 +2,7 @@
 
 A horde-survival spin-off of [Ash & Hollow](https://github.com/ManaInfectedRP/Ash-Hollow), built from the
 same sprites, items, props, music and sounds. You walk; your spells cast themselves; thousands of the dead
-come for you, steered around the graveyard by a flow field. Last until the Ashen King falls at 15:00.
+come for you across a randomly generated world of biomes, steered around its ruins by a flow field. Last until the Ashen King falls at 15:00.
 
 ## Play
 
@@ -103,6 +103,29 @@ the same simulated horde.
 Titanite Core +10% damage · Ember Herb −7% cooldowns · Hunter Boots +8% speed · Knight's Soul +30%
 pickup range · Estus Flask +20 HP · Whale Scale +10% area · Ember Shard +1 projectile/strike (max 2) ·
 Hearth Bread +0.3 HP/s · Kite Shield +1 armor · Duelist Rapier +12% projectile speed, +10% duration.
+
+### The world
+
+Every run starts in **the Open Plain**; past it the world is a random patchwork of six biomes, laid out
+fresh from the run's seed. Each has its own ground, its own obstacles and its own clutter, and its name
+appears when you walk in.
+
+| Biome | Ground | Obstacles | Clutter |
+|---|---|---|---|
+| The Open Plain | grass and wildflowers | lone trees, copses, boulders, stumps (sparse) | tall grass, flowers, pebbles |
+| The Hollow Graveyard | dark earth and moss | pillar walls, crypts, grave rows, gargoyles, supply heaps | bones, skulls, candles, torches |
+| The Ashen Wastes | rippled sand | cactus stands, sandstone outcrops, giant ribcages, urns, standing stones | scrub, bones, skulls |
+| The Rotting Mire | mud and murky pools | drowned groves, mushroom rings, sunken coffins, mossy rocks | reeds, glowing mushrooms, lanterns |
+| The Frozen Reach | snow and ice sheets | crystal fields, pine woods, snowy rocks, frozen shrines | snow tufts, ice shards |
+| The Ember Fields | basalt and glowing fissures | obsidian spires, braziers, basalt ridges | ash piles, lava vents, torches |
+
+**How the edges are drawn** (`core/Biomes.ts`, `gfx/biomeArt.ts`, `core/World.ts`):
+
+- **The map:** the ground is a lattice of vertices every 32 px, each with a biome. Past the starting plain, the biome comes from a domain-warped Voronoi patchwork (regions of about 1,350 px), so borders wander instead of running straight.
+- **9-slice edges:** each biome has an edge set of the 8 border pieces and the centre of a 3×3 patch, the 4 inner corners and the 2 diagonals: one piece for each of the 16 ways the four corners of a ground tile can be in or out. A tile draws the lowest biome on its corners as a full fill, then each higher biome's piece on top. Biomes stack in a fixed order (mire, graveyard, wastes, plain, embers, frost), so grass tufts lap over sand, ember fields burn into grass and snow drifts over everything.
+- **Each piece** has a rim in the biome's colour and casts a shadow on the ground below. The rim is a dark lip for grass, a pale one for sand, a glowing one for embers and bright drift for snow.
+- **No visible repeats:** the edge wobble is noise that repeats every 4 tiles, so each piece comes in 16 variants that meet seamlessly. Fills are 256 px seamless textures lined up with the world.
+- **Baking:** a chunk's ground is composited once into a pooled 512×512 texture when it comes near the camera, about 2.5 ms in the embedded browser. Chunks the camera already sees are baked at once; the ones ahead are queued at one per frame.
 
 ### The horde
 
@@ -219,12 +242,13 @@ Press F (or ⇶) in a run to draw the flow field.
 ```
 src/
   game/
-    core/       FlowField, Horde, World (endless chunked graveyard), Director (waves, events, bosses),
+    core/       FlowField, Horde, World (endless chunked world), Biomes (biome map), Director (waves, events, bosses),
                 Incursions (portal, rift, shrine, blood moon, wanderer, bearers), Boss, WatcherBoss,
                 Player, Gems, Projectiles, EnemyShots, Pickups, DamageNumbers, Fx
     weapons/    weapons.ts (the 16 spells), arsenal.ts (relics, level-up offers, stats)
     data/       enemies + waves, bosses, characters (heroes + spellbooks)
-    gfx/        textures.ts (glows, rings, gems, ground), eyeboss.ts (the Unblinking Eye)
+    gfx/        textures.ts (glows, rings, gems), biomeArt.ts (biome fills, 9-slice edges, props),
+                eyeboss.ts (the Unblinking Eye), pixel.ts (pixel-art helpers from Ash & Hollow)
     systems/    Sfx (adapted from Ash & Hollow, throttled)
     scenes/     BootScene (loads the shared assets), GameScene (one run, or the title's attract mode)
     meta.ts     gold bank, shop, unlocked heroes (localStorage)

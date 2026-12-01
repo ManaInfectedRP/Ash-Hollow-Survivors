@@ -15,6 +15,7 @@ import { Pickups } from '../core/Pickups';
 import { Player, xpFor } from '../core/Player';
 import { Projectiles } from '../core/Projectiles';
 import { World } from '../core/World';
+import { BIOMES } from '../core/Biomes';
 import type { BossDef } from '../data/bosses';
 import { CHARACTERS } from '../data/characters';
 import type { EnemyDef } from '../data/enemies';
@@ -63,13 +64,18 @@ export class GameScene extends Phaser.Scene {
   /** simulation time (seconds, stops while paused) */
   clock = 0;
   kills = 0;
-  private ground!: Phaser.GameObjects.TileSprite;
   private flowGfx!: Phaser.GameObjects.Graphics;
   private pendingLevels = 0;
   private pendingChests = 0;
   private chestOpen = false;
   private offers: Offer[] = [];
   private hudT = 0;
+  /** the biome under the player, and the one they have been standing in for `biomeT` seconds */
+  private biome = -1;
+  private biomeNext = -1;
+  private biomeT = 0;
+  /** game time of the last banner, so a biome name never talks over a boss */
+  private bannerAt = -99;
   private flowT = 0;
   private over = false;
   /** horde size at the moment of death (the death screen shows it) */
@@ -102,6 +108,10 @@ export class GameScene extends Phaser.Scene {
     this.bankedSoFar = 0;
     this.endless = false;
     this.hudT = 0;
+    this.biome = -1;
+    this.biomeNext = -1;
+    this.biomeT = 0;
+    this.bannerAt = -99;
   }
 
   create() {
@@ -109,7 +119,6 @@ export class GameScene extends Phaser.Scene {
     const char = CHARACTERS.find((c) => c.id === this.cfg.charId) ?? CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
     const spawnX = 256;
     const spawnY = 256;
-    this.ground = this.add.tileSprite(0, 0, this.scale.width, this.scale.height, 'ground').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.GROUND);
     this.world = new World(this, 0xa5f01 + Math.floor(Math.random() * 1e6), spawnX, spawnY);
     this.field = new FlowField(this.world);
     this.fx = new Fx(this);
@@ -193,8 +202,6 @@ export class GameScene extends Phaser.Scene {
     bus.on('incursion', onIncursion);
     const onHidden = () => document.hidden && this.togglePause(true);
     document.addEventListener('visibilitychange', onHidden);
-    const onResize = (size: Phaser.Structs.Size) => this.ground.setSize(size.width, size.height);
-    this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       bus.off('pick', onPick);
       bus.off('resume', onResume);
@@ -206,7 +213,6 @@ export class GameScene extends Phaser.Scene {
       bus.off('flow', onFlow);
       bus.off('incursion', onIncursion);
       document.removeEventListener('visibilitychange', onHidden);
-      this.scale.off('resize', onResize);
       this.arsenal.destroy();
       for (const b of this.bosses) b.destroy();
       this.world.destroy();
@@ -350,7 +356,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   banner(text: string) {
+    this.bannerAt = this.time.now / 1000;
     useGame.getState().set({ banner: { text, id: performance.now() } });
+  }
+
+  /** name the biome once you have been in it for a moment (called every 0.1 s) */
+  private watchBiome(x: number, y: number) {
+    const b = this.world.biomeAt(x, y);
+    if (this.biome < 0) {
+      this.biome = this.biomeNext = b;
+      return;
+    }
+    if (b !== this.biomeNext) {
+      this.biomeNext = b;
+      this.biomeT = 0;
+      return;
+    }
+    if (b === this.biome) return;
+    this.biomeT += 0.1;
+    if (this.biomeT < 1.2) return;
+    this.biome = b;
+    if (!this.attract && this.time.now / 1000 - this.bannerAt > 4) this.banner(BIOMES[b].name);
   }
 
   // ------------------------------------------------------------------ combat helpers
@@ -568,7 +594,6 @@ export class GameScene extends Phaser.Scene {
     } else if (this.over) this.fx.update(dtReal);
 
     const cam = this.cameras.main;
-    this.ground.setTilePosition(cam.scrollX, cam.scrollY);
     this.world.update(dtReal, cam.worldView);
 
     if (st.showFlow) {
@@ -584,6 +609,7 @@ export class GameScene extends Phaser.Scene {
     if (this.hudT <= 0 && !this.attract) {
       this.hudT = 0.1;
       const p = this.player;
+      this.watchBiome(p.x, p.y);
       const boss = this.bosses.find((b) => !b.dead);
       st.set({
         hud: {

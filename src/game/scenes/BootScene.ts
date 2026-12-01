@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { buildBiomeArt } from '../gfx/biomeArt';
 import { BOSSES } from '../data/bosses';
 import { HELD_WEAPONS, PLAYER_SHEETS } from '../data/characters';
 import { ENEMIES } from '../data/enemies';
@@ -8,7 +9,7 @@ import { buildEyeBoss } from '../gfx/eyeboss';
 /** Ash & Hollow assets used here (all from public/assets, shared with the platformer). */
 export const PROPS = [
   'pillar', 'tombstone', 'tombstone_cracked', 'gargoyle', 'coffin', 'barrel', 'crate',
-  'bone', 'skull', 'candle', 'glow_mushroom', 'torch',
+  'bone', 'skull', 'candle', 'glow_mushroom', 'torch', 'lantern',
 ] as const;
 export const ITEMS = ['bread', 'soul_lost_knight', 'flask_shard'] as const;
 const PROJ_WEAPONS = ['longsword', 'greataxe', 'dagger', 'bone_scythe'];
@@ -37,6 +38,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     buildTextures(this);
+    buildBiomeArt(this);
     buildEyeBoss(this);
     for (const s of PLAYER_SHEETS) {
       this.anims.create({ key: `${s}-run`, frames: this.anims.generateFrameNames(s, { prefix: 'run', start: 0, end: 3 }), frameRate: 10, repeat: -1 });

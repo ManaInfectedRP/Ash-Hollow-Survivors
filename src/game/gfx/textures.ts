@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { mulberry32 } from '../rng';
 
-/** Procedural textures: glows, rings, orbs, gems and the tiling graveyard ground. */
+/** Procedural textures: glows, rings, orbs and gems (the ground lives in biomeArt.ts). */
 function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, w, h)!;
@@ -153,89 +153,5 @@ export function buildTextures(scene: Phaser.Scene) {
     c.fillRect(14, 3, 1, 10);
     c.fillStyle = '#fff3a0';
     c.fillRect(7, 7, 1, 1);
-  });
-
-  buildGround(scene);
-}
-
-/** A 256×256 seamless tile of dark earth, moss, pebbles and cracks. */
-function buildGround(scene: Phaser.Scene) {
-  const S = 256;
-  canvas(scene, 'ground', S, S, (ctx) => {
-    const rnd = mulberry32(1337);
-    const img = ctx.createImageData(S, S);
-    const d = img.data;
-    // tileable value noise (lattice wraps)
-    const lattice = (n: number) => {
-      const v = new Float32Array(n * n);
-      for (let i = 0; i < v.length; i++) v[i] = rnd();
-      return (x: number, y: number) => {
-        const fx = (x / S) * n;
-        const fy = (y / S) * n;
-        const x0 = Math.floor(fx);
-        const y0 = Math.floor(fy);
-        const tx = fx - x0;
-        const ty = fy - y0;
-        const sx = tx * tx * (3 - 2 * tx);
-        const sy = ty * ty * (3 - 2 * ty);
-        const at = (i: number, j: number) => v[(((j % n) + n) % n) * n + (((i % n) + n) % n)];
-        const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
-        const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
-        return a + (b - a) * sy;
-      };
-    };
-    const n1 = lattice(4);
-    const n2 = lattice(8);
-    const n3 = lattice(32);
-    const set = (x: number, y: number, r: number, g: number, b: number) => {
-      const i = ((((y % S) + S) % S) * S + (((x % S) + S) % S)) * 4;
-      d[i] = r;
-      d[i + 1] = g;
-      d[i + 2] = b;
-      d[i + 3] = 255;
-    };
-    for (let y = 0; y < S; y++)
-      for (let x = 0; x < S; x++) {
-        const n = n1(x, y) * 0.55 + n2(x, y) * 0.3 + n3(x, y) * 0.15;
-        const moss = Math.max(0, Math.min(1, (n - 0.5) * 3));
-        const j = (rnd() - 0.5) * 6;
-        // dirt #221c22 → moss #19221b
-        const r = 34 - 9 * moss + j;
-        const g = 28 + 6 * moss + j;
-        const b = 34 - 7 * moss + j;
-        set(x, y, r, g, b);
-      }
-    // pebbles
-    for (let i = 0; i < 220; i++) {
-      const x = Math.floor(rnd() * S);
-      const y = Math.floor(rnd() * S);
-      const w = 1 + Math.floor(rnd() * 3);
-      const h = 1 + Math.floor(rnd() * 2);
-      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) set(x + xx, y + yy, 50, 46, 56);
-      set(x, y, 66, 62, 72);
-      set(x, y + h, 18, 15, 20);
-    }
-    // cracks
-    for (let i = 0; i < 40; i++) {
-      let x = Math.floor(rnd() * S);
-      let y = Math.floor(rnd() * S);
-      const len = 5 + Math.floor(rnd() * 14);
-      for (let k = 0; k < len; k++) {
-        set(x, y, 16, 13, 18);
-        x += rnd() < 0.5 ? 1 : 0;
-        y += rnd() < 0.6 ? 1 : -1 + Math.floor(rnd() * 2);
-      }
-    }
-    // grass tufts
-    for (let i = 0; i < 90; i++) {
-      const x = Math.floor(rnd() * S);
-      const y = Math.floor(rnd() * S);
-      const blades = 2 + Math.floor(rnd() * 3);
-      for (let b = 0; b < blades; b++) {
-        const h = 1 + Math.floor(rnd() * 3);
-        for (let k = 0; k < h; k++) set(x + b - 1, y - k, 38, 54 + k * 6, 34);
-      }
-    }
-    ctx.putImageData(img, 0, 0);
   });
 }
