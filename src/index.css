@@ -910,6 +910,8 @@ html.narrow .page-arrow {
 .summary {
   display: flex;
   gap: 28px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .summary div {
   display: flex;
@@ -918,6 +920,9 @@ html.narrow .page-arrow {
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.1em;
+}
+.summary .remaining b {
+  color: #ff9a80;
 }
 .summary b {
   font-size: 26px;

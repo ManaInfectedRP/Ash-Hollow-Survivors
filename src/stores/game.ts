@@ -57,6 +57,8 @@ export interface RunResult {
   gold: number;
   character: string;
   damage: DamageRow[];
+  /** enemies (bosses included) still alive when you fell / when the run was won */
+  remaining: number;
 }
 
 interface GameState {

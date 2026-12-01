@@ -72,6 +72,8 @@ export class GameScene extends Phaser.Scene {
   private hudT = 0;
   private flowT = 0;
   private over = false;
+  /** horde size at the moment of death (the death screen shows it) */
+  private remainingAtEnd = -1;
   private banked = false;
   private fpsAvg = 60;
 
@@ -93,6 +95,7 @@ export class GameScene extends Phaser.Scene {
     this.pendingChests = 0;
     this.chestOpen = false;
     this.over = false;
+    this.remainingAtEnd = -1;
     this.banked = false;
     this.hudT = 0;
   }
@@ -454,7 +457,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** enemies still standing right now, bosses included */
+  private remainingNow() {
+    return this.horde.alive + this.bosses.filter((b) => !b.dead).length;
+  }
+
   onPlayerDied() {
+    // counted as you fall, before the death animation plays out
+    this.remainingAtEnd = this.remainingNow();
     this.fx.explosion(this.player.x, this.player.y, 50, 'dark', false);
     sfx.playMusic(null);
     this.time.delayedCall(1800, () => this.finish(false));
@@ -483,7 +493,7 @@ export class GameScene extends Phaser.Scene {
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
     damage.sort((a, b) => b.dmg - a.dmg);
     useGame.getState().set({
-      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage },
+      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage, remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow() },
     });
     this.setScreen('over');
     sfx.playMusic('crypt');

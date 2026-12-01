@@ -22,6 +22,9 @@ export function GameOver() {
         <div>
           <b>{r.level}</b>level
         </div>
+        <div className="remaining">
+          <b>{fmtNum(r.remaining)}</b>remaining enemies
+        </div>
       </div>
       <p className="gold-line">
         <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the shop
