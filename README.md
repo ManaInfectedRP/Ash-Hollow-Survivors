@@ -6,6 +6,11 @@ come for you, steered around the graveyard by a flow field. Last until the Ashen
 
 ## Play
 
+**▶ Play in the browser: https://manainfectedrp.github.io/Ash-Hollow-Survivors/**
+(published by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) on every push to `main`).
+
+To run it locally:
+
 ```bash
 npm install
 npm run dev -- --port 5182   # dev server (any port works)
