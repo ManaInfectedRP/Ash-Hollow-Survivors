@@ -20,6 +20,23 @@ function Banner() {
   );
 }
 
+function Toast() {
+  const toast = useGame((s) => s.toast);
+  const [shown, setShown] = useState<{ text: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    setShown(toast);
+    const t = window.setTimeout(() => setShown(null), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
+  if (!shown) return null;
+  return (
+    <div className="toast" key={shown.id}>
+      {shown.text}
+    </div>
+  );
+}
+
 export function Hud() {
   const screen = useGame((s) => s.screen);
   const hud = useGame((s) => s.hud);
@@ -87,6 +104,7 @@ export function Hud() {
         </div>
       )}
       <Banner />
+      <Toast />
     </div>
   );
 }

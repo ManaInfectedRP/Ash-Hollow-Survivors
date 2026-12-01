@@ -59,6 +59,8 @@ export function Title() {
   const owned = useMeta((s) => s.chars);
   const showDmg = useGame((s) => s.showDmg);
   const setShowDmg = useGame((s) => s.setShowDmg);
+  const autoPick = useGame((s) => s.autoPick);
+  const setAutoPick = useGame((s) => s.setAutoPick);
   if (screen !== 'title') return null;
   if (shop) return <Shop onClose={() => (sfx.menu(false), setShop(false))} />;
   const char = CHARACTERS.find((c) => c.id === sel) ?? CHARACTERS[0];
@@ -179,6 +181,9 @@ export function Title() {
           </label>
           <label>
             <input type="checkbox" checked={showDmg} onChange={(e) => setShowDmg(e.target.checked)} /> Damage numbers
+          </label>
+          <label>
+            <input type="checkbox" checked={autoPick} onChange={(e) => setAutoPick(e.target.checked)} /> Auto-pick upgrades
           </label>
         </div>
         <p className="hint">Move with WASD / arrows or drag on touch · spells cast themselves · Esc pauses · F shows the flow field</p>

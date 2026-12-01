@@ -686,6 +686,37 @@ html.narrow .page-arrow {
   transition: width 0.15s linear;
 }
 
+.toast {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #ffe9a8;
+  text-shadow: 0 1px 3px #000, 0 0 10px rgba(255, 160, 40, 0.5);
+  animation: toast 2.2s ease forwards;
+  pointer-events: none;
+}
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  10% {
+    opacity: 1;
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.toggles {
+  flex-wrap: wrap;
+}
 .banner {
   position: absolute;
   top: 13%;

@@ -11,6 +11,8 @@ export function Pause() {
   const showFlow = useGame((s) => s.showFlow);
   const showDmg = useGame((s) => s.showDmg);
   const setShowDmg = useGame((s) => s.setShowDmg);
+  const autoPick = useGame((s) => s.autoPick);
+  const setAutoPick = useGame((s) => s.setAutoPick);
   const [muted, setMuted] = useState(sfx.muted);
   const [music, setMusic] = useState(sfx.musicOn);
   if (screen !== 'paused') return null;
@@ -42,6 +44,9 @@ export function Pause() {
         </label>
         <label>
           <input type="checkbox" checked={showDmg} onChange={(e) => setShowDmg(e.target.checked)} /> Damage numbers
+        </label>
+        <label>
+          <input type="checkbox" checked={autoPick} onChange={(e) => setAutoPick(e.target.checked)} /> Auto-pick upgrades
         </label>
       </div>
       <div className="actions">

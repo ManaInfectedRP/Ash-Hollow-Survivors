@@ -33,7 +33,7 @@ The title screen has:
 - **Begin the Night**: a normal run.
 - **Bloodbath**: starts at minute 6 with five spells, so you're in the full horde within a second. It's the performance stress test, and pays half gold.
 - **Shop**: spend banked gold.
-- **Toggles**: sound, music and floating damage numbers.
+- **Toggles**: sound, music, floating damage numbers and **Auto-pick upgrades** (also in the pause menu). With auto-pick on, level-ups take the first card without stopping the game, chests open themselves, and a small note under the timer says what you got. It skips Prestige cards when there's any other choice, so a maxed spell is never reset for you.
 
 **On phones the game is always landscape.** As in the other Ash & Hollow games, a phone held upright
 gets the whole app turned 90° with CSS (`src/fakeLandscape.ts`), because iOS won't let web pages lock

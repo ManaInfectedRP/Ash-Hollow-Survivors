@@ -258,6 +258,7 @@ export class GameScene extends Phaser.Scene {
 
   private openOffers() {
     const st = useGame.getState();
+    if (st.autoPick) return this.autoTake();
     if (this.pendingChests > 0) {
       this.pendingChests--;
       // a chest hands out 1, 3 or (rarely) 5 upgrades at once
@@ -284,6 +285,37 @@ export class GameScene extends Phaser.Scene {
       this.knockback(this.player.x, this.player.y, 70, 260);
     }
     this.setScreen('levelup');
+  }
+
+  /** Auto-pick: take the first card (never a prestige while there's anything else) and keep playing. */
+  private autoTake() {
+    const st = useGame.getState();
+    let note: string;
+    if (this.pendingChests > 0) {
+      this.pendingChests--;
+      const r = Math.random();
+      const n = r < 0.08 ? 5 : r < 0.35 ? 3 : 1;
+      const got: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const o = this.arsenal.randomUpgrade();
+        if (!o) break;
+        this.arsenal.take(o);
+        got.push(o.level > 0 ? `${o.name} lv ${o.level}` : o.name);
+      }
+      sfx.chest();
+      note = `Treasure: ${got.join(', ')}`;
+    } else {
+      this.pendingLevels--;
+      const offers = this.arsenal.offers(this.player.level % 5 === 0 ? 4 : 3);
+      const o = offers.find((x) => x.kind !== 'prestige') ?? offers[0];
+      if (!o) return;
+      this.arsenal.take(o);
+      sfx.levelUp();
+      this.fx.ring(this.player.x, this.player.y, 8, 120, 0xffe080, 0.6, 1);
+      this.knockback(this.player.x, this.player.y, 70, 260);
+      note = o.kind === 'heal' || o.kind === 'gold' ? o.name : `${o.name} ${o.isNew ? '(new)' : `lv ${o.level}`}`;
+    }
+    st.set({ ...this.arsenal.slots(), toast: { text: `↑ ${note}`, id: performance.now() } });
   }
 
   private pick(i: number) {

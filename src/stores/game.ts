@@ -71,6 +71,11 @@ interface GameState {
   /** floating damage numbers (saved) */
   showDmg: boolean;
   setShowDmg: (on: boolean) => void;
+  /** take the first level-up card (and open chests) automatically (saved) */
+  autoPick: boolean;
+  setAutoPick: (on: boolean) => void;
+  /** a small note under the clock (what auto-pick took) */
+  toast: { text: string; id: number } | null;
   set: (p: Partial<GameState>) => void;
 }
 
@@ -92,6 +97,22 @@ export const useGame = create<GameState>((set) => ({
       return true;
     }
   })(),
+  autoPick: (() => {
+    try {
+      return localStorage.getItem('ash-survivors-autopick') === '1';
+    } catch {
+      return false;
+    }
+  })(),
+  setAutoPick: (on) => {
+    try {
+      localStorage.setItem('ash-survivors-autopick', on ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+    set({ autoPick: on });
+  },
+  toast: null,
   setShowDmg: (on) => {
     try {
       localStorage.setItem('ash-survivors-dmgnums', on ? '1' : '0');
