@@ -74,7 +74,10 @@ export class GameScene extends Phaser.Scene {
   private over = false;
   /** horde size at the moment of death (the death screen shows it) */
   private remainingAtEnd = -1;
-  private banked = false;
+  /** gold already moved to the bank this run (a won run banks at the victory and again at the end) */
+  private bankedSoFar = 0;
+  /** after continuing past the Ashen King: twice the spawn rate, twice the enemy damage */
+  endless = false;
   private fpsAvg = 60;
 
   constructor() {
@@ -96,7 +99,8 @@ export class GameScene extends Phaser.Scene {
     this.chestOpen = false;
     this.over = false;
     this.remainingAtEnd = -1;
-    this.banked = false;
+    this.bankedSoFar = 0;
+    this.endless = false;
     this.hudT = 0;
   }
 
@@ -155,6 +159,7 @@ export class GameScene extends Phaser.Scene {
       screen: this.attract ? 'title' : 'playing',
       boss: null,
       result: null,
+      endless: false,
       offers: [],
       ...this.arsenal.slots(),
     });
@@ -172,6 +177,7 @@ export class GameScene extends Phaser.Scene {
       this.scene.restart({});
     };
     const onRetry = () => this.scene.restart({ ...this.cfg });
+    const onContinue = () => this.continueRun();
     const onStart = (charId: string, mode: RunConfig['mode'], horde?: number) => this.scene.restart({ charId, mode, horde });
     const onFlow = () => this.toggleFlow();
     // debug / testing: open an event on demand
@@ -181,6 +187,7 @@ export class GameScene extends Phaser.Scene {
     bus.on('pause', onPause);
     bus.on('quit', onQuit);
     bus.on('retry', onRetry);
+    bus.on('continue', onContinue);
     bus.on('start', onStart);
     bus.on('flow', onFlow);
     bus.on('incursion', onIncursion);
@@ -194,6 +201,7 @@ export class GameScene extends Phaser.Scene {
       bus.off('pause', onPause);
       bus.off('quit', onQuit);
       bus.off('retry', onRetry);
+      bus.off('continue', onContinue);
       bus.off('start', onStart);
       bus.off('flow', onFlow);
       bus.off('incursion', onIncursion);
@@ -477,12 +485,34 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** move the run's gold into the saved bank (once). Bloodbath pays half: it starts you strong. */
+  /** move the gold picked up since the last banking into the saved bank */
   private bankGold() {
-    if (this.attract || this.banked) return 0;
-    this.banked = true;
-    const earned = Math.floor(this.arsenal.gold * (this.cfg.mode === 'bloodbath' ? 0.5 : 1));
-    useMeta.getState().addGold(earned);
+    if (this.attract) return 0;
+    const fresh = this.arsenal.gold - this.bankedSoFar;
+    this.bankedSoFar = this.arsenal.gold;
+    const earned = Math.max(0, Math.floor(fresh * (this.cfg.mode === 'bloodbath' ? 0.5 : 1)));
+    if (earned > 0) useMeta.getState().addGold(earned);
     return earned;
+  }
+
+  /** enemy damage multiplier (the endless night doubles it) */
+  get enemyDmgMul() {
+    return this.endless ? 2 : 1;
+  }
+
+  /** Continue past the Ashen King into the endless night. */
+  private continueRun() {
+    const st = useGame.getState();
+    if (!this.over || !st.result?.canContinue) return;
+    this.over = false;
+    this.endless = true;
+    this.remainingAtEnd = -1;
+    st.set({ result: null, endless: true });
+    this.setScreen('playing');
+    this.banner('The endless night: twice the dead, twice the bite');
+    sfx.roar();
+    sfx.playMusic('hollow');
+    this.fx.shake(0.5);
   }
 
   private finish(victory: boolean) {
@@ -493,7 +523,7 @@ export class GameScene extends Phaser.Scene {
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
     damage.sort((a, b) => b.dmg - a.dmg);
     useGame.getState().set({
-      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage, remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow() },
+      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage, remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow(), canContinue: victory && !this.endless, endless: this.endless },
     });
     this.setScreen('over');
     sfx.playMusic('crypt');

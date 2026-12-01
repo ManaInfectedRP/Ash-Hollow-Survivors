@@ -11,7 +11,7 @@ export function GameOver() {
   const total = r.damage.reduce((a, b) => a + b.dmg, 0) || 1;
   return (
     <div className="modal over">
-      <h2 className={r.victory ? 'win' : 'lose'}>{r.victory ? 'The flame endures' : 'You died'}</h2>
+      <h2 className={r.victory ? 'win' : 'lose'}>{r.victory ? 'The flame endures' : r.endless ? 'The endless night claims you' : 'You died'}</h2>
       <div className="summary">
         <div>
           <b>{fmtTime(r.time)}</b>survived
@@ -48,7 +48,13 @@ export function GameOver() {
         </tbody>
       </table>
       <div className="actions">
-        <button className="btn primary" onClick={() => bus.emit('retry')}>
+        {r.canContinue && (
+          <button className="btn danger continue" onClick={() => bus.emit('continue')} title="Keep this run going: twice the spawn rate, twice the enemy damage">
+            Continue · Endless night
+            <span className="sub-label">×2 enemies · ×2 damage</span>
+          </button>
+        )}
+        <button className={`btn ${r.canContinue ? '' : 'primary'}`} onClick={() => bus.emit('retry')}>
           Again
         </button>
         <button className="btn" onClick={() => bus.emit('quit')}>

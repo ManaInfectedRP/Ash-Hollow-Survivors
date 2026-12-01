@@ -84,13 +84,13 @@ export class Director {
     const nw = WAVES[Math.min(WAVES.length - 1, m + 1)];
     const f = (this.t % 60) / 60;
     const overtime = this.t > RUN_SECONDS ? 1 + (this.t - RUN_SECONDS) / 40 : 1;
-    this.target = Math.min(MAX_ENEMIES - 600, (w.target + (nw.target - w.target) * f) * (g.attract ? 0.3 : g.hordeMul * (g.bloodMoon ? 1.3 : 1)));
+    this.target = Math.min(MAX_ENEMIES - 600, (w.target + (nw.target - w.target) * f) * (g.attract ? 0.3 : g.hordeMul * (g.bloodMoon ? 1.3 : 1) * (g.endless ? 2 : 1)));
     this.hpMul = (w.hp + (nw.hp - w.hp) * f) * overtime;
 
     // ---- keep the horde topped up
     const deficit = this.target - h.alive;
     if (deficit > 0) {
-      this.acc += Math.max(40, deficit * 3) * dt;
+      this.acc += Math.max(40, deficit * 3) * dt * (g.endless ? 2 : 1);
       let n = Math.min(Math.floor(this.acc), 160 * g.hordeMul, h.free - 50);
       this.acc -= Math.floor(this.acc);
       while (n-- > 0) {

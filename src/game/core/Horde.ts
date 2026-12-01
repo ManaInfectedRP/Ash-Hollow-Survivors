@@ -17,9 +17,9 @@ export type BobX = Omit<Phaser.GameObjects.Bob, 'frame'> & { frame: Phaser.Textu
  * - Rendering: one Phaser Blitter per enemy sheet, one Bob per enemy. Off-screen bobs get alpha 0,
  *   which the Blitter skips, so only what's on screen is drawn.
  */
-export const MAX_ENEMIES = 20000;
+export const MAX_ENEMIES = 50000;
 const HC = 24; // spatial hash cell (px)
-const HW = 192; // hash window in cells (4608px square around the player)
+const HW = 256; // hash window in cells (6144px square around the player)
 export const F_ELITE = 1;
 export const F_STRAIGHT = 2;
 /** the Gilded Wanderer: flees, never hurts, drops a fortune */
@@ -361,7 +361,7 @@ export class Horde {
     // a bigger horde spreads further: don't recycle the outer ranks of a 15000 crowd
     const farR = halfDiag + 300 + Math.min(900, this.alive * 0.045);
     // line-of-sight checks get rarer per enemy as the horde grows (same total cost)
-    const losEvery = this.alive > 9000 ? 24 : 12;
+    const losEvery = this.alive > 25000 ? 48 : this.alive > 9000 ? 24 : 12;
     const farR2 = farR * farR;
     const pr = p.radius;
     const harmless = g.attract || p.dead;

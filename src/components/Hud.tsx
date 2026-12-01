@@ -44,6 +44,7 @@ export function Hud() {
   const passives = useGame((s) => s.passives);
   const boss = useGame((s) => s.boss);
   const showFlow = useGame((s) => s.showFlow);
+  const endless = useGame((s) => s.endless);
   if (screen === 'title') return null;
   return (
     <div className="hud">
@@ -76,6 +77,7 @@ export function Hud() {
           <div className={`momentum ${hud.momentum >= 0.999 ? 'full' : ''}`} title="Momentum: keep moving for up to +30% XP and +20% damage">
             <div className="fill" style={{ width: `${hud.momentum * 100}%` }} />
           </div>
+          {endless && <div className="endless-tag">ENDLESS ×2</div>}
         </div>
         <div className="counters">
           <div className="kills">

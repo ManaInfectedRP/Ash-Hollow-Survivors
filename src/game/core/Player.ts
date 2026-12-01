@@ -128,7 +128,7 @@ export class Player {
 
   hurt(dmg: number) {
     if (this.dead || this.invuln > 0 || this.g.attract) return;
-    const d = Math.max(1, dmg - this.stats.armor);
+    const d = Math.max(1, dmg * this.g.enemyDmgMul - this.stats.armor);
     this.hp -= d;
     this.g.dmgNums.player(this.x, this.y - this.hh - 8, d);
     this.invuln = 0.45;

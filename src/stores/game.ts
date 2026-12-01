@@ -59,6 +59,10 @@ export interface RunResult {
   damage: DamageRow[];
   /** enemies (bosses included) still alive when you fell / when the run was won */
   remaining: number;
+  /** the Ashen King fell and this run can go on into the endless night */
+  canContinue: boolean;
+  /** the run ended during the endless night */
+  endless: boolean;
 }
 
 interface GameState {
@@ -71,6 +75,8 @@ interface GameState {
   boss: { name: string; hp: number; max: number } | null;
   banner: { text: string; id: number } | null;
   result: RunResult | null;
+  /** the endless night is on (HUD tag) */
+  endless: boolean;
   showFlow: boolean;
   /** floating damage numbers (saved) */
   showDmg: boolean;
@@ -93,6 +99,7 @@ export const useGame = create<GameState>((set) => ({
   boss: null,
   banner: null,
   result: null,
+  endless: false,
   showFlow: false,
   showDmg: (() => {
     try {

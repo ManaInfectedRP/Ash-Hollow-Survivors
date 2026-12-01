@@ -29,7 +29,7 @@ npm run typecheck
 The title screen has:
 
 - **Heroes**: four per page, with arrows to the next four. Locked heroes are greyed out with their price.
-- **Horde size**: Horde, Legion or Apocalypse, about 5k, 10k or 15k+ enemies at once from minute 6 (hard cap 20,000).
+- **Horde size**: Horde, Legion or Apocalypse, about 5k, 10k or 15k+ enemies at once from minute 6 (hard cap 50,000).
 - **Begin the Night**: a normal run.
 - **Bloodbath**: starts at minute 6 with five spells, so you're in the full horde within a second. It's the performance stress test, and pays half gold.
 - **Shop**: spend banked gold.
@@ -49,6 +49,7 @@ screen). The shorter side of the game is always 360 game pixels.
 - **Prestige:** a spell at level 8 can be prestiged. It drops back to level 1 but keeps a permanent ×1.5 damage multiplier, which stacks with every prestige. Stars show on the spell's icon.
 - **Chests** (from elites, bosses, shrines and the Gilded Wanderer) hand out 1, 3 or 5 upgrades. They never prestige a spell for you.
 - **The finale:** the Ashen King arrives at 15:00, and killing him wins the run. Past 15:00 the horde keeps getting tougher.
+- **The endless night:** the victory screen offers **Continue**. The run goes on with twice the spawn rate (and twice the horde size, up to the cap) and twice the damage from everything that hurts you; an *ENDLESS ×2* tag shows under the timer. Gold is banked at the victory and again when the endless run ends.
 - **The results screen** shows time survived, kills, level, the **remaining enemies** still alive when you fell (bosses included), gold banked, and damage per spell.
 - **Gold** is banked when the run ends or when you give up.
 - **Keep moving.** *Momentum* (the bar under the timer) fills over ~8 s of walking and drains once you
@@ -183,7 +184,7 @@ All of this lives in `src/game/core/`.
   - When the player enters a new cell, a Dijkstra pass runs: Dial's bucket queue in preallocated typed arrays, octile costs, no corner cutting, and a solid border ring so neighbours need no bounds checks.
   - Each cell stores the direction to its cheapest neighbour.
   - The cost depends on the cell count, not the enemy count: about 0.7 ms per rebuild on a desktop.
-- **Line of sight:** each enemy re-checks every 12th frame (every 24th past 9,000 enemies), staggered across the horde.
+- **Line of sight:** each enemy re-checks every 12th frame (every 24th past 9,000 enemies, every 48th past 25,000), staggered across the horde.
   - With a clear line it walks straight at the player; otherwise it follows the field.
   - The crowd closes in from all sides and still routes around walls.
 - **Horde** (`Horde.ts`): enemies are stored as typed arrays per property (position, velocity, knockback, HP, freeze…), not as objects.
@@ -198,6 +199,7 @@ Measured in the Claude desktop app's embedded browser, which runs JS about 3× s
 
 - **Bloodbath, Horde size:** average 59.7 fps (lowest 58) with 4,900–5,100 enemies alive, killing about 500 a second.
 - **Apocalypse:** about 51 fps with 14,600 enemies.
+- **Apocalypse + Endless (Bloodbath):** about 18–25 fps with 30,000 enemies here (roughly 3× that on desktop Chrome). The 50,000 cap is room for the endless night; beyond ~30k the frame rate is the limit.
 - **Per frame at ~5,000 enemies:** about 2.5 ms of horde simulation; a flow-field rebuild took about 2.2 ms.
 
 ## Debugging
