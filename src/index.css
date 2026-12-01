@@ -116,6 +116,208 @@ button {
   width: 18px;
   height: 18px;
 }
+/* ---------------------------------------------------------------- skill tree */
+.tree-wrap {
+  width: min(760px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* the details sit in a row right under the tree, so they never cover a node */
+.tree-info {
+  width: min(460px, 100%);
+  margin-top: 4px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  padding: 10px 14px;
+  border-radius: 3px;
+}
+/* short screens (phones in landscape): the whole tree must fit the height */
+html.short .tree-wrap {
+  width: min(480px, 100%);
+}
+html.short .tree-info {
+  padding: 6px 10px;
+}
+html.short .tree-info p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.tree-info .ti-branch {
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tree-info h3 {
+  margin: 2px 0 6px;
+  font-size: 20px;
+  color: #f0e6d8;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--gold-dim);
+}
+.tree-info .ti-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+.tree-info .ti-cost {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd25a;
+}
+.tree-info p {
+  margin: 8px 0 0;
+  font-family: Georgia, serif;
+  font-size: 13px;
+}
+.tree-info .ti-now {
+  color: #b8e0a0;
+}
+.tree-info .ti-req {
+  color: #ff8a70;
+}
+.tree-info .btn {
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+}
+.tree {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  user-select: none;
+}
+.tree-arc {
+  fill: none;
+  stroke: rgba(232, 224, 204, 0.06);
+  stroke-width: 1;
+}
+.tree-link {
+  stroke: #3a3038;
+  stroke-width: 3;
+}
+.tree-link.open {
+  stroke: #8a8078;
+}
+.tree-link.lit {
+  stroke: #e8b860;
+  filter: drop-shadow(0 0 3px rgba(255, 180, 70, 0.7));
+}
+.tree-branch {
+  fill: #c8a878;
+  font-size: 14px;
+  letter-spacing: 0.25em;
+  text-anchor: middle;
+}
+.tree-root circle {
+  fill: #2a1a10;
+  stroke: #e8b860;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 8px rgba(255, 150, 40, 0.6));
+}
+.tree-root .root-gold {
+  fill: #ffd25a;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.tree-root .root-label {
+  fill: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-anchor: middle;
+}
+.tree-node {
+  cursor: pointer;
+  outline: none;
+}
+.tree-node .node-disc {
+  fill: #1a1418;
+  stroke: #8a8078;
+  stroke-width: 2;
+  transition: stroke 0.15s;
+}
+.tree-node .node-icon {
+  image-rendering: pixelated;
+}
+.tree-node.locked .node-disc {
+  fill: #100c10;
+  stroke: #3a3038;
+}
+.tree-node.locked .node-icon {
+  opacity: 0.3;
+}
+.tree-node.open .node-disc {
+  stroke: #e8e0d4;
+}
+.tree-node.owned .node-disc {
+  fill: #2a2030;
+  stroke: #e8b860;
+  stroke-width: 3;
+}
+.tree-node.maxed .node-disc {
+  fill: #3a2a18;
+  stroke: #ffd25a;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 6px rgba(255, 200, 80, 0.8));
+}
+.tree-node.afford .node-disc {
+  animation: nodePulse 1.4s ease-in-out infinite;
+}
+@keyframes nodePulse {
+  50% {
+    stroke: #ffffff;
+    stroke-width: 3.5;
+  }
+}
+.tree-node:hover .node-disc,
+.tree-node:focus-visible .node-disc {
+  stroke: #ffffff;
+}
+.tree-node .sel-ring {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+.tree-node .node-lock {
+  font-size: 10px;
+}
+.tree-node.ascend .node-disc {
+  fill: #3a1a10;
+  stroke: #ffb040;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 10px rgba(255, 140, 40, 0.8));
+}
+.tree-node .ascend-rank {
+  fill: #ffd25a;
+  font-size: 16px;
+  font-weight: 700;
+}
+.tree-node .ascend-label {
+  fill: #c8a878;
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  text-anchor: end;
+}
+.tree-info.ascend {
+  border-color: #b8862e;
+  background: linear-gradient(160deg, rgba(60, 36, 10, 0.95), var(--panel) 70%);
+}
+.tree-node .pip {
+  fill: #3a3030;
+}
+.tree-node .pip.on {
+  fill: #e8b860;
+}
+
+
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

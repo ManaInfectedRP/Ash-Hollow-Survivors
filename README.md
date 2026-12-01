@@ -156,12 +156,23 @@ Enemies drop gold coins, rarer from small enemies and in bigger hordes, so gold 
 the same. Elites, bosses and the Gilded Wanderer drop piles. Gold banks when a run ends or when you give
 up; Bloodbath pays half.
 
-The **Bonfire** shop on the title screen sells:
+The **Bonfire** shop on the title screen is a skill tree. Three branches fan out of the bonfire
+(which shows your gold), and each node unlocks once the node before it has a rank:
 
-- **Heroes**: the six locked heroes.
-- **Blessings**: 12 permanent ranks that cost more each time you buy one: Might, Vigor, Armor, Recovery, Haste, Reach, Swiftness, Magnetism, Growth, Greed, **Echoes** (+1 projectile for every spell, 3,000) and **Rekindle** (rise once per run with half HP, 1,500).
+| Branch | Nodes, in order |
+|---|---|
+| Wrath | Might → Haste → Reach → **Echoes** (+1 projectile for every spell) |
+| Fortune | Magnetism → Swiftness → Growth → Greed |
+| Survival | Vigor → Recovery → Armor → **Rekindle** (rise once per run with half HP) |
 
-**Refund** returns every Blessing at full price; heroes stay unlocked. Progress is saved in
+Each rank costs more than the last. Tap a node to see it (name, rank, cost, what it needs) and tap it
+again, or the button, to buy. There's no hover-only information, so it works the same on phones.
+Once **every** blessing is mastered, **Ascension** appears under the bonfire: no rank limit, +3% damage,
++10 max HP and +2% XP per rank, each rank 30% dearer (1,000, 1,300, 1,690…).
+
+The six locked **Heroes** are sold under the tree.
+
+**Refund** returns every Blessing (and Ascension) at full price; heroes stay unlocked. Progress is saved in
 `localStorage` (`src/game/meta.ts`).
 
 ## How 5000+ enemies stay at 60 fps
