@@ -313,7 +313,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ combat helpers
 
   /** damage every enemy (and boss) in the circle, pushing them outward */
-  hitCircle(x: number, y: number, r: number, dmg: number, src: number, knock = 100) {
+  hitCircle(x: number, y: number, r: number, dmg: number, src: number, knock = 100, hitBosses = true) {
     const h = this.horde;
     const n = h.query(x, y, r, h.buf);
     for (let q = 0; q < n; q++) {
@@ -323,7 +323,7 @@ export class GameScene extends Phaser.Scene {
       const d = Math.hypot(dx, dy) || 1;
       h.damage(j, dmg, src, (dx / d) * knock, (dy / d) * knock);
     }
-    for (const b of this.bosses) if (!b.dead && (b.x - x) ** 2 + (b.y - y) ** 2 < (r + b.def.r) ** 2) b.damage(dmg, src);
+    if (hitBosses) for (const b of this.bosses) if (!b.dead && (b.x - x) ** 2 + (b.y - y) ** 2 < (r + b.def.r) ** 2) b.damage(dmg, src);
     return n;
   }
 
@@ -346,14 +346,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** the ember shard: everything on screen burns */
+  /** the ember shard: every enemy on screen burns (bosses are untouched) */
   screenBlast() {
     const v = this.cameras.main.worldView;
     const r = Math.hypot(v.width, v.height) / 2;
     this.fx.flash(this.player.x, this.player.y, 20, r * 1.4, 0xffd090, 0.6, 1);
     for (let i = 0; i < 10; i++)
       this.time.delayedCall(i * 40, () => this.fx.explosion(v.x + Math.random() * v.width, v.y + Math.random() * v.height, 40 + Math.random() * 40, 'fire'));
-    this.hitCircle(this.player.x, this.player.y, r, 99999, SRC_BLAST, 200);
+    this.hitCircle(this.player.x, this.player.y, r, 99999, SRC_BLAST, 200, false);
     this.fx.shake(1);
   }
 
