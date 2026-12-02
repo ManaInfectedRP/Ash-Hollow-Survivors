@@ -32,6 +32,7 @@ const TINT_BEARER = 0xffa060;
 
 const TINT_ELITE = 0xffcf6a;
 const TINT_FROST = 0x8fd0ff;
+const TINT_ROOT = 0x9ab070;
 const TINT_HIT = 0xff7070;
 
 interface TypeRt {
@@ -58,6 +59,8 @@ export class Horde {
   readonly dmgMul = new Float32Array(MAX_ENEMIES);
   readonly flash = new Float32Array(MAX_ENEMIES);
   readonly freeze = new Float32Array(MAX_ENEMIES);
+  /** the hold is roots / an iron trap rather than ice (only changes the tint) */
+  readonly rooted = new Uint8Array(MAX_ENEMIES);
   readonly anim = new Float32Array(MAX_ENEMIES);
   readonly timer = new Float32Array(MAX_ENEMIES);
   /** game time until which orbiting blades / aura can't hit this enemy again */
@@ -127,7 +130,7 @@ export class Horde {
     this.hp[i] = this.maxHp[i] = d.hp * hpMul * (elite ? 25 : 1);
     this.r[i] = d.r * (elite ? 1.2 : 1);
     this.dmgMul[i] = (elite ? 1.5 : 1) * speedMul;
-    this.flash[i] = this.freeze[i] = 0;
+    this.flash[i] = this.freeze[i] = this.rooted[i] = 0;
     this.anim[i] = Math.random() * 4;
     this.timer[i] = 2 + Math.random() * 3;
     this.orbitT[i] = 0;
@@ -172,6 +175,13 @@ export class Horde {
     this.active[p] = last;
     this.pos[last] = p;
     this.freeList[this.freeTop++] = i;
+  }
+
+  /** hold an enemy in place (roots, traps): like a freeze, with an earthy tint */
+  root(i: number, t: number) {
+    if (this.state[i] !== 1) return;
+    if (this.freeze[i] < t) this.freeze[i] = t;
+    this.rooted[i] = 1;
   }
 
   /** Apply damage; returns true when it killed. `src` indexes the damage-by-spell stats. */
@@ -424,6 +434,7 @@ export class Horde {
       let spd = 0;
       if (frozen) {
         freeze[i] -= dt;
+        if (freeze[i] <= 0) this.rooted[i] = 0;
         vx[i] *= 0.5;
         vy[i] *= 0.5;
       } else if (!(fl & F_STRAIGHT)) {
@@ -567,7 +578,7 @@ export class Horde {
         fr = rt.walk[(anim[i] | 0) & 3];
       }
       if (bob.frame !== fr) bob.frame = fr;
-      const tint = frozen ? TINT_FROST : flash[i] > 0 ? TINT_HIT : fl & F_BEARER ? TINT_BEARER : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : 0xffffff;
+      const tint = frozen ? (this.rooted[i] ? TINT_ROOT : TINT_FROST) : flash[i] > 0 ? TINT_HIT : fl & F_BEARER ? TINT_BEARER : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : 0xffffff;
       if (tintNow[i] !== tint) {
         bob.tint = tint;
         tintNow[i] = tint;

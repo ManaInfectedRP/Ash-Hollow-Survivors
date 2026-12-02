@@ -29,6 +29,8 @@ export interface ProjOpts {
   /** weapon sheet for knives / axes */
   sheet?: string;
   scale?: number;
+  /** leave a trail of drifting motes (the ranger's gale shot) */
+  trail?: boolean;
 }
 
 interface Proj extends ProjOpts {
@@ -61,7 +63,7 @@ export class Projectiles {
 
   fire(o: ProjOpts) {
     const p = this.take();
-    Object.assign(p, { boom: undefined, target: -1, boomerang: false, sheet: undefined, knock: 40, scale: 1 }, o);
+    Object.assign(p, { boom: undefined, target: -1, boomerang: false, sheet: undefined, knock: 40, scale: 1, trail: false }, o);
     p.on = true;
     p.t = 0;
     p.nh = 0;
@@ -206,7 +208,10 @@ export class Projectiles {
       if (p.kind === 'axe') {
         p.ang += dt * 14;
         p.img.setFrame(this.frameFor(p.ang));
-      } else if (p.kind === 'knife') p.img.setFrame(this.frameFor(Math.atan2(p.vy, p.vx)));
+      } else if (p.kind === 'knife') {
+        p.img.setFrame(this.frameFor(Math.atan2(p.vy, p.vx)));
+        if (p.trail && Math.random() < 0.8) g.fx.motes.emitParticleAt(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 1);
+      }
       else if (p.kind === 'orb') {
         if (Math.random() < 0.5) g.fx.motes.emitParticleAt(p.x, p.y, 1);
       } else if (p.kind === 'fire') {

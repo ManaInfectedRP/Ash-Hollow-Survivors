@@ -295,6 +295,44 @@ class Sfx {
     this.tone(220, 230, 0.6, 'sine', 0.02);
   }
 
+  crossbow() {
+    if (!this.gate('crossbow', 90)) return;
+    this.burst(0.07, 'bandpass', 1900, 600, 0.16, 2);
+    this.tone(240, 90, 0.1, 'triangle', 0.09);
+    this.sample('clang', 0.05, 2.4);
+  }
+  bow() {
+    if (!this.gate('bow', 60)) return;
+    this.tone(420, 170, 0.13, 'triangle', 0.05);
+    this.burst(0.08, 'highpass', 2800, 6500, 0.05);
+  }
+  gale() {
+    if (!this.gate('gale', 150)) return;
+    this.tone(300, 120, 0.2, 'triangle', 0.07);
+    this.burst(0.5, 'bandpass', 3000, 400, 0.16, 0.8);
+  }
+  snap() {
+    if (!this.gate('snap', 70)) return;
+    if (!this.sample('clang', 0.2, 1.6)) this.tone(700, 240, 0.1, 'square', 0.05);
+    this.burst(0.08, 'bandpass', 2200, 700, 0.2, 2);
+  }
+  holy() {
+    if (!this.gate('holy', 140)) return;
+    this.tone(880, 1320, 0.3, 'sine', 0.05);
+    this.tone(1320, 1760, 0.35, 'sine', 0.03, 0.05);
+    this.burst(0.25, 'highpass', 5000, 9000, 0.06);
+  }
+  shatter() {
+    if (!this.gate('shatter', 90)) return;
+    this.burst(0.12, 'highpass', 4000, 9000, 0.14);
+    for (let i = 0; i < 3; i++) this.tone(2400 + i * 500, 1600, 0.1, 'sine', 0.03, i * 0.03);
+  }
+  thorns() {
+    if (!this.gate('thorns', 120)) return;
+    this.burst(0.25, 'bandpass', 520, 180, 0.2, 1.5);
+    this.sample('stones', 0.1, 1.5);
+  }
+
   // ------------------------------------------------------------------ combat
   enemyHit() {
     if (!this.gate('ehit', 45)) return;

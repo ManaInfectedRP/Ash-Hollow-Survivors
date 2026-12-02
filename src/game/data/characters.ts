@@ -102,6 +102,28 @@ export const CHARACTERS: CharacterDef[] = [
     bonus: { cooldown: 0.08 },
     bonusText: '-8% cooldowns',
   },
+  {
+    id: 'witchhunter',
+    name: 'Witch Hunter',
+    sheet: 'player-witch_hunter_coat',
+    held: 'crossbow',
+    start: 'silver',
+    spells: ['silver', 'holywater', 'snare', 'sigil', 'lance', 'aura', 'ember', 'aegis'],
+    blurb: 'Silver, holy water and iron. Hunts what hides in the dark.',
+    bonus: { armor: 1, might: 0.05 },
+    bonusText: '+1 armor, +5% might',
+  },
+  {
+    id: 'ranger',
+    name: 'Elf Ranger',
+    sheet: 'player-elven_leathers',
+    held: 'elven_bow',
+    start: 'arrows',
+    spells: ['arrows', 'rain', 'thorns', 'gale', 'venom', 'frost', 'storm', 'blades'],
+    blurb: 'Last archer of the silver wood. Her arrows never miss.',
+    bonus: { speed: 0.08, magnet: 0.2 },
+    bonusText: '+8% speed, +20% pickup range',
+  },
 ];
 
 /** Sheets the boot scene has to load for the roster. */

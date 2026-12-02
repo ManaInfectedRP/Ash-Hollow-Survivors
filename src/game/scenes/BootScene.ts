@@ -12,7 +12,7 @@ export const PROPS = [
   'bone', 'skull', 'candle', 'glow_mushroom', 'torch', 'lantern',
 ] as const;
 export const ITEMS = ['bread', 'soul_lost_knight', 'flask_shard'] as const;
-const PROJ_WEAPONS = ['longsword', 'greataxe', 'dagger', 'bone_scythe'];
+const PROJ_WEAPONS = ['longsword', 'greataxe', 'dagger', 'bone_scythe', 'silver_bolt', 'arrow'];
 
 export class BootScene extends Phaser.Scene {
   constructor() {

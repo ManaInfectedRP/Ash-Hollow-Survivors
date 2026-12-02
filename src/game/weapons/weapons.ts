@@ -265,6 +265,7 @@ class FrostNova extends Weapon {
         const dy = h.y[j] - n.y;
         const d = Math.hypot(dx, dy) || 1;
         h.freeze[j] = n.freeze;
+        h.rooted[j] = 0;
         h.damage(j, n.dmg, this.src, (dx / d) * 60, (dy / d) * 60);
       }
       for (const b of g.bosses)
@@ -1014,6 +1015,528 @@ class SoulVortex extends Weapon {
   }
 }
 
+// ================================================================== Witch Hunter
+// ------------------------------------------------------------------ Silver Bolts
+class SilverBolts extends Weapon {
+  private t = 0.5;
+  private out: number[] = [];
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const g = this.g;
+    const p = g.player;
+    const count = 1 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+    const targets = g.horde.nearestK(p.x, p.y, 340, count, this.out);
+    if (!targets.length) {
+      this.t = 0.2;
+      return;
+    }
+    this.t = 1.15 * (L(6) ? 0.78 : 1) * this.s.cooldown;
+    const dmg = (18 + 8 * L(3) + 12 * L(7)) * this.might;
+    const sp = 520 * this.s.projSpeed;
+    for (let k = 0; k < count; k++) {
+      const j = targets[k % targets.length];
+      const a = Math.atan2(g.horde.y[j] - p.y, g.horde.x[j] - p.x) + (k >= targets.length ? rand(-0.25, 0.25) : 0);
+      g.proj.fire({ kind: 'knife', sheet: 'weapon-silver_bolt', x: p.x, y: p.y - 5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, pierce: 1 + 2 * L(4) + 2 * L(8), r: 5, life: 0.9 * this.s.duration, src: this.src, knock: 70 });
+    }
+    sfx.crossbow();
+  }
+}
+
+// ------------------------------------------------------------------ Holy Water
+interface Flask {
+  img: Phaser.GameObjects.Image;
+  x0: number;
+  y0: number;
+  tx: number;
+  ty: number;
+  t: number;
+  dur: number;
+}
+class HolyWater extends Weapon {
+  private t = 0.9;
+  private flasks: Flask[] = [];
+  private pools: Pool[] = [];
+  private out: number[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const near = h.nearestK(p.x, p.y, 260, 20, this.out);
+      if (!near.length) this.t = 0.3;
+      else {
+        this.t = 3.2 * this.s.cooldown;
+        const n = 1 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+        for (let k = 0; k < n; k++) {
+          const j = near[Math.floor(Math.random() * near.length)];
+          const tx = h.x[j] + rand(-10, 10);
+          const ty = h.y[j] + rand(-10, 10);
+          const d = Math.hypot(tx - p.x, ty - p.y);
+          const img = g.add.image(p.x, p.y - 6, 'flask').setDepth(DEPTH.PROJ).setVisible(false);
+          this.flasks.push({ img, x0: p.x, y0: p.y - 6, tx, ty, t: -k * 0.09, dur: 0.35 + d / 700 });
+        }
+        sfx.knife();
+      }
+    }
+    for (let i = this.flasks.length - 1; i >= 0; i--) {
+      const f = this.flasks[i];
+      f.t += dt;
+      if (f.t < 0) continue;
+      const k = Math.min(1, f.t / f.dur);
+      // lobbed in a high arc, tumbling
+      f.img
+        .setVisible(true)
+        .setPosition(f.x0 + (f.tx - f.x0) * k, f.y0 + (f.ty - f.y0) * k - Math.sin(k * Math.PI) * 46)
+        .setRotation(f.t * 11);
+      if (k < 1) continue;
+      f.img.destroy();
+      this.flasks.splice(i, 1);
+      this.shatter(f.tx, f.ty);
+    }
+    for (let i = this.pools.length - 1; i >= 0; i--) {
+      const o = this.pools[i];
+      o.t += dt;
+      const a = Math.max(0, Math.min(Math.min(1, o.t / 0.15), Math.min(1, (o.life - o.t) / 0.4)));
+      o.disc.setAlpha(0.3 * a);
+      o.glow.setAlpha((0.22 + Math.sin(o.t * 9) * 0.06) * a);
+      if (Math.random() < 0.6 * g.fx.quality) g.fx.sparks.emitParticleAt(o.x + rand(-o.r, o.r) * 0.7, o.y + rand(-o.r, o.r) * 0.45, 1);
+      o.tick -= dt;
+      if (o.tick <= 0) {
+        o.tick = 0.3;
+        g.hitCircle(o.x, o.y, o.r, o.dmg, this.src, 0);
+      }
+      if (o.t >= o.life) {
+        o.disc.destroy();
+        o.glow.destroy();
+        this.pools.splice(i, 1);
+      }
+    }
+  }
+  /** the flask breaks: a splash, then a pool of blessed flame */
+  private shatter(x: number, y: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const r = 28 * (1 + 0.25 * L(3) + 0.25 * L(6)) * this.s.area;
+    const dmg = (7 + 5 * L(4) + 8 * L(7)) * this.might;
+    const life = 2.6 * (1 + 0.4 * L(4)) * this.s.duration;
+    g.fx.flash(x, y, 4, r * 1.1, 0xfff0b0, 0.3, 0.8);
+    g.fx.ring(x, y, 4, r, 0xd8f0ff, 0.3, 0.7);
+    g.hitCircle(x, y, r * 0.8, dmg * 2, this.src, 60);
+    const disc = g.add.image(x, y, 'disc').setTint(0xffc850).setAlpha(0).setScale(r / 62).setDepth(DEPTH.TELEGRAPH);
+    const glow = g.add.image(x, y, 'glow').setTint(0xfff0a0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setScale(r / 30).setDepth(DEPTH.TELEGRAPH + 1);
+    this.pools.push({ x, y, r, t: 0, life, tick: 0.15, dmg, disc, glow });
+    sfx.shatter();
+  }
+  destroy() {
+    for (const f of this.flasks) f.img.destroy();
+    for (const o of this.pools) {
+      o.disc.destroy();
+      o.glow.destroy();
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Iron Snares
+interface Trap {
+  img: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  /** seconds until it can fire (being set down, re-arming) */
+  wait: number;
+  sprung: boolean;
+  shut: number;
+  rearms: number;
+  life: number;
+}
+class IronSnares extends Weapon {
+  private t = 0.4;
+  private traps: Trap[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    const max = 2 + L(2) + L(5) + this.s.amount;
+    this.t -= dt;
+    if (this.t <= 0 && this.traps.filter((t) => !t.sprung).length < max) {
+      this.t = 0.7 * this.s.cooldown;
+      // set down on the way the horde is coming
+      const j = h.nearest(p.x, p.y, 220);
+      let x: number;
+      let y: number;
+      if (j >= 0) {
+        const d = Math.hypot(h.x[j] - p.x, h.y[j] - p.y) || 1;
+        const s = Math.min(d * 0.55, 70);
+        x = p.x + ((h.x[j] - p.x) / d) * s + rand(-22, 22);
+        y = p.y + ((h.y[j] - p.y) / d) * s + rand(-22, 22);
+      } else {
+        const a = Math.random() * Math.PI * 2;
+        x = p.x + Math.cos(a) * rand(30, 80);
+        y = p.y + Math.sin(a) * rand(30, 80);
+      }
+      const img = g.add.image(x, y, 'trap').setDepth(DEPTH.TELEGRAPH + 2).setScale(1 + 0.35 * L(6)).setAlpha(0);
+      this.traps.push({ img, x, y, wait: 0.25, sprung: false, shut: 0, rearms: L(8), life: 14 });
+    }
+    const jaws = 16 * (1 + 0.35 * L(6)) * this.s.area;
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const t = this.traps[i];
+      t.life -= dt;
+      if (t.sprung) {
+        t.shut -= dt;
+        if (t.shut > 0) t.img.setAlpha(Math.min(1, t.shut / 0.3));
+        else if (t.rearms > 0) {
+          t.rearms--;
+          t.sprung = false;
+          t.wait = 0.3;
+          t.img.setTexture('trap').setAlpha(1);
+        } else {
+          t.img.destroy();
+          this.traps.splice(i, 1);
+        }
+        continue;
+      }
+      t.img.setAlpha(Math.min(1, t.img.alpha + dt * 5));
+      if (t.life <= 0) {
+        t.img.destroy();
+        this.traps.splice(i, 1);
+        continue;
+      }
+      if (t.wait > 0) {
+        t.wait -= dt;
+        continue;
+      }
+      let hit = h.query(t.x, t.y, 9, h.buf2, 1) > 0;
+      if (!hit) for (const b of g.bosses) if (!b.dead && (b.x - t.x) ** 2 + (b.y - t.y) ** 2 < (b.def.r + 6) ** 2) hit = true;
+      if (hit) this.spring(t, jaws);
+    }
+  }
+  private spring(t: Trap, r: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const dmg = (30 + 20 * L(3) + 30 * L(7)) * this.might;
+    const hold = (1.6 + 0.9 * L(4)) * this.s.duration;
+    const n = h.query(t.x, t.y, r, h.buf2);
+    for (let q = 0; q < n; q++) {
+      const j = h.buf2[q];
+      h.root(j, hold);
+      h.damage(j, dmg, this.src);
+    }
+    for (const b of g.bosses) if (!b.dead && (b.x - t.x) ** 2 + (b.y - t.y) ** 2 < (r + b.def.r) ** 2) b.damage(dmg, this.src);
+    t.sprung = true;
+    t.shut = 0.9;
+    t.img.setTexture('trap_shut');
+    g.fx.flash(t.x, t.y, 4, r * 1.2, 0xc8d0e0, 0.18, 0.6);
+    for (let s = 0; s < 4; s++) g.fx.sparks.emitParticleAt(t.x + rand(-6, 6), t.y + rand(-3, 3), 1);
+    sfx.snap();
+  }
+  destroy() {
+    for (const t of this.traps) t.img.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Banishing Sigil
+interface Sigil {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  delay: number;
+  dmg: number;
+  spin: number;
+}
+const SIGIL_TIME = 0.9;
+class BanishingSigil extends Weapon {
+  private t = 1.1;
+  private sigils: Sigil[] = [];
+  private out: number[] = [];
+  private gfx: Phaser.GameObjects.Graphics;
+  constructor(g: GameScene, def: WeaponDef, src: number) {
+    super(g, def, src);
+    this.gfx = g.add.graphics().setDepth(DEPTH.TELEGRAPH + 3).setBlendMode(Phaser.BlendModes.ADD);
+  }
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const near = h.nearestK(p.x, p.y, 300, 24, this.out);
+      if (!near.length) this.t = 0.3;
+      else {
+        this.t = 3.6 * (L(5) ? 0.78 : 1) * this.s.cooldown;
+        const n = 1 + L(2) + L(6) + this.s.amount;
+        const r = 40 * (1 + 0.25 * L(3) + 0.25 * L(7)) * this.s.area;
+        const dmg = (45 + 40 * L(4) + 60 * L(8)) * this.might;
+        for (let k = 0; k < n; k++) {
+          const j = near[Math.floor(Math.random() * near.length)];
+          this.sigils.push({ x: h.x[j], y: h.y[j], r, t: 0, delay: k * 0.2, dmg, spin: Math.random() * Math.PI });
+        }
+        sfx.holy();
+      }
+    }
+    const gf = this.gfx.clear();
+    for (let i = this.sigils.length - 1; i >= 0; i--) {
+      const s = this.sigils[i];
+      if (s.delay > 0) {
+        s.delay -= dt;
+        continue;
+      }
+      s.t += dt;
+      const k = Math.min(1, s.t / SIGIL_TIME);
+      const a = 0.25 + 0.65 * k;
+      const rr = s.r * (0.6 + 0.4 * Math.min(1, k * 3));
+      const rot = s.spin + s.t * 1.6;
+      // two rings and a five-pointed star, burning brighter until it fires
+      gf.lineStyle(2, 0xffd060, a).strokeCircle(s.x, s.y, rr);
+      gf.lineStyle(1, 0xfff0b0, a * 0.8).strokeCircle(s.x, s.y, rr * 0.78);
+      gf.lineStyle(1.5, 0xffe7a0, a);
+      gf.beginPath();
+      for (let v = 0; v <= 5; v++) {
+        const ang = rot + ((v * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2;
+        const vx = s.x + Math.cos(ang) * rr * 0.76;
+        const vy = s.y + Math.sin(ang) * rr * 0.76;
+        if (v === 0) gf.moveTo(vx, vy);
+        else gf.lineTo(vx, vy);
+      }
+      gf.strokePath();
+      if (k < 1) continue;
+      this.sigils.splice(i, 1);
+      g.fx.flash(s.x, s.y - 30, 10, s.r * 1.3, 0xfff6c8, 0.35, 0.9);
+      g.explode(s.x, s.y, s.r, s.dmg, this.src, 'holy');
+    }
+  }
+  destroy() {
+    this.gfx.destroy();
+  }
+}
+
+// ================================================================== Elf Ranger
+// ------------------------------------------------------------------ Elven Arrows
+class ElvenArrows extends Weapon {
+  private t = 0.4;
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const g = this.g;
+    const p = g.player;
+    const j = g.horde.nearest(p.x, p.y, 320);
+    if (j < 0) {
+      this.t = 0.2;
+      return;
+    }
+    this.t = 0.95 * (L(6) ? 0.78 : 1) * this.s.cooldown;
+    const count = 3 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+    const dmg = (9 + 5 * L(3) + 7 * L(7)) * this.might;
+    const sp = 480 * this.s.projSpeed;
+    const base = Math.atan2(g.horde.y[j] - p.y, g.horde.x[j] - p.x);
+    // a fan: wider with more arrows, but never more than ~50°
+    const spread = Math.min(0.9, 0.16 * (count - 1));
+    for (let k = 0; k < count; k++) {
+      const a = base + (count > 1 ? (k / (count - 1) - 0.5) * spread : 0);
+      g.proj.fire({ kind: 'knife', sheet: 'weapon-arrow', x: p.x, y: p.y - 5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, pierce: L(4) + L(8), r: 5, life: 0.85 * this.s.duration, src: this.src, knock: 45 });
+    }
+    sfx.bow();
+  }
+}
+
+// ------------------------------------------------------------------ Arrow Rain
+interface FallingArrow {
+  img: Phaser.GameObjects.Image;
+  tx: number;
+  ty: number;
+  t: number;
+  delay: number;
+  /** after landing: how long it stays stuck in the ground */
+  stuck: number;
+}
+const RAIN_FALL = 0.32;
+class ArrowRain extends Weapon {
+  private t = 1;
+  private arrows: FallingArrow[] = [];
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    this.t -= dt;
+    if (this.t <= 0) {
+      this.t = 3.8 * (L(6) ? 0.78 : 1) * this.s.cooldown;
+      const volleys = 1 + L(5) + L(8);
+      const per = 10 + 4 * L(2) + 6 * L(8) + 2 * this.s.amount;
+      const r = 44 * (1 + 0.25 * L(3)) * this.s.area;
+      const view = g.cameras.main.worldView;
+      for (let v = 0; v < volleys; v++) {
+        const j = h.randomIn(view);
+        const cx = j >= 0 ? h.x[j] : g.player.x + rand(-120, 120);
+        const cy = j >= 0 ? h.y[j] : g.player.y + rand(-90, 90);
+        g.fx.decal(cx, cy, r, 0xc8e0a0, 1.2 + v * 0.4, 0.04, 0.22);
+        for (let k = 0; k < per; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const d = Math.sqrt(Math.random()) * r;
+          const img = g.add.image(0, 0, 'weapon-arrow', 'r16').setDepth(DEPTH.PROJ).setVisible(false);
+          this.arrows.push({ img, tx: cx + Math.cos(a) * d, ty: cy + Math.sin(a) * d * 0.8, t: 0, delay: v * 0.4 + Math.random() * 0.75, stuck: 0 });
+        }
+      }
+    }
+    const dmg = (10 + 4 * L(4) + 6 * L(7)) * this.might;
+    for (let i = this.arrows.length - 1; i >= 0; i--) {
+      const a = this.arrows[i];
+      if (a.delay > 0) {
+        a.delay -= dt;
+        if (a.delay <= 0) sfx.bow();
+        continue;
+      }
+      if (a.stuck > 0) {
+        a.stuck -= dt;
+        a.img.setAlpha(Math.min(1, a.stuck / 0.25));
+        if (a.stuck <= 0) {
+          a.img.destroy();
+          this.arrows.splice(i, 1);
+        }
+        continue;
+      }
+      a.t += dt;
+      const k = Math.min(1, a.t / RAIN_FALL);
+      a.img.setVisible(true).setPosition(a.tx - 30 * (1 - k), a.ty - 150 * (1 - k) - 6);
+      if (k < 1) continue;
+      // it lands: a small hit where it strikes, then it stays stuck in the ground for a moment
+      g.hitCircle(a.tx, a.ty, 11, dmg, this.src, 25);
+      a.stuck = 0.6;
+      a.img.setDepth(DEPTH.TELEGRAPH + 2);
+      if (Math.random() < 0.4) g.fx.hitSpark(a.tx, a.ty);
+    }
+  }
+  destroy() {
+    for (const a of this.arrows) a.img.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Thornroot
+interface Thorns {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  delay: number;
+  hold: number;
+  dmg: number;
+  /** spike angles and lengths */
+  spikes: number[];
+  burst: boolean;
+}
+class Thornroot extends Weapon {
+  private t = 0.8;
+  private patches: Thorns[] = [];
+  private out: number[] = [];
+  private gfx: Phaser.GameObjects.Graphics;
+  constructor(g: GameScene, def: WeaponDef, src: number) {
+    super(g, def, src);
+    this.gfx = g.add.graphics().setDepth(DEPTH.TELEGRAPH + 3);
+  }
+  update(dt: number) {
+    const L = this.at.bind(this);
+    const g = this.g;
+    const h = g.horde;
+    const p = g.player;
+    this.t -= dt;
+    if (this.t <= 0) {
+      const near = h.nearestK(p.x, p.y, 300, 20, this.out);
+      if (!near.length) this.t = 0.3;
+      else {
+        this.t = 2.8 * this.s.cooldown;
+        const n = 2 + L(2) + L(5) + 2 * L(8) + this.s.amount;
+        const r = 22 * (1 + 0.3 * L(6)) * this.s.area;
+        const dmg = (14 + 8 * L(3) + 12 * L(7)) * this.might;
+        const hold = (1.2 + 0.8 * L(4)) * this.s.duration;
+        for (let k = 0; k < n; k++) {
+          const j = near[Math.floor(Math.random() * near.length)];
+          const spikes: number[] = [];
+          for (let s = 0; s < 9; s++) spikes.push(rand(0, Math.PI * 2), rand(0.35, 1));
+          this.patches.push({ x: h.x[j] + rand(-6, 6), y: h.y[j] + rand(-6, 6), r, t: 0, delay: k * 0.07, hold, dmg, spikes, burst: false });
+        }
+      }
+    }
+    const gf = this.gfx.clear();
+    for (let i = this.patches.length - 1; i >= 0; i--) {
+      const o = this.patches[i];
+      if (o.delay > 0) {
+        o.delay -= dt;
+        continue;
+      }
+      if (!o.burst) {
+        o.burst = true;
+        const c = h.query(o.x, o.y, o.r, h.buf2);
+        for (let q = 0; q < c; q++) {
+          const j = h.buf2[q];
+          h.root(j, o.hold);
+          h.damage(j, o.dmg, this.src);
+        }
+        for (const b of g.bosses) if (!b.dead && (b.x - o.x) ** 2 + (b.y - o.y) ** 2 < (o.r + b.def.r) ** 2) b.damage(o.dmg, this.src);
+        g.fx.decal(o.x, o.y, o.r, 0x3a5a22, o.hold + 0.3, 0.35, 0);
+        g.fx.venomE.explode(Math.round(6 * g.fx.quality), o.x, o.y);
+        sfx.thorns();
+      }
+      o.t += dt;
+      const grow = Math.min(1, o.t / 0.14);
+      const fade = Math.min(1, (o.hold - o.t) / 0.35);
+      if (fade <= 0) {
+        this.patches.splice(i, 1);
+        continue;
+      }
+      // brambles: thorny spikes bursting up out of the ground
+      for (let s = 0; s < o.spikes.length; s += 2) {
+        const a = o.spikes[s];
+        const len = o.spikes[s + 1] * o.r * grow;
+        const bx = o.x + Math.cos(a) * o.r * 0.55 * o.spikes[s + 1];
+        const by = o.y + Math.sin(a) * o.r * 0.35 * o.spikes[s + 1];
+        const tipX = bx + Math.cos(a) * len * 0.25;
+        const tipY = by - len * 0.9;
+        gf.fillStyle(0x2a3a1a, fade).fillTriangle(bx - 3, by, bx + 3, by, tipX, tipY);
+        gf.fillStyle(0x5a7a32, fade).fillTriangle(bx - 1.5, by, bx + 1.5, by, tipX, tipY + 1);
+        gf.fillStyle(0xc8d890, fade).fillRect(tipX - 0.5, tipY, 1, 1);
+      }
+    }
+  }
+  destroy() {
+    this.gfx.destroy();
+  }
+}
+
+// ------------------------------------------------------------------ Gale Shot
+class GaleShot extends Weapon {
+  private t = 1;
+  update(dt: number) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    const L = this.at.bind(this);
+    const g = this.g;
+    const p = g.player;
+    const j = g.horde.nearest(p.x, p.y, 340);
+    if (j < 0) {
+      this.t = 0.3;
+      return;
+    }
+    this.t = 2.6 * (L(5) ? 0.75 : 1) * this.s.cooldown;
+    const n = 1 + L(2) + L(6) + 2 * L(8) + this.s.amount;
+    const dmg = (30 + 20 * L(3) + 30 * L(7)) * this.might;
+    const big = 1 + 0.35 * L(4);
+    const sp = 560 * this.s.projSpeed;
+    const base = Math.atan2(g.horde.y[j] - p.y, g.horde.x[j] - p.x);
+    for (let k = 0; k < n; k++) {
+      const a = base + (k === 0 ? 0 : (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI * 2) / Math.max(n, 3));
+      g.proj.fire({ kind: 'knife', sheet: 'weapon-arrow', x: p.x, y: p.y - 5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg, pierce: 9999, r: 10 * big * Math.sqrt(this.s.area), life: 1.1 * this.s.duration, src: this.src, knock: 200 * big, scale: 1.7 * big, trail: true });
+    }
+    g.fx.ring(p.x, p.y - 4, 4, 26, 0xd8f0ff, 0.25, 0.6);
+    sfx.gale();
+  }
+}
+
 export const WEAPONS: WeaponDef[] = [
   {
     id: 'bolt',
@@ -1142,6 +1665,72 @@ export const WEAPONS: WeaponDef[] = [
     max: 8,
     desc: ['Rings of lightning pulse out from you.', '+1 echo', 'Pulses faster', '+10 damage', '+1 echo', 'Pulses faster', '+16 damage', '+1 echo, wider rings'],
     make: (g, d, s) => new ShockNova(g, d, s),
+  },
+  // ---- Witch Hunter
+  {
+    id: 'silver',
+    name: 'Silver Bolts',
+    icon: 'spell:silver',
+    max: 8,
+    desc: ['Heavy silver bolts punch through the nearest foes.', '+1 bolt', '+8 damage', 'Pierces +2', '+1 bolt', 'Fires faster', '+12 damage', '+2 bolts, pierces +2'],
+    make: (g, d, s) => new SilverBolts(g, d, s),
+  },
+  {
+    id: 'holywater',
+    name: 'Holy Water',
+    icon: 'spell:holywater',
+    max: 8,
+    desc: ['Lobs flasks of holy water that burst into blessed flame.', '+1 flask', '+25% pool size', '+5 damage, burns longer', '+1 flask', '+25% pool size', '+8 damage', '+2 flasks'],
+    make: (g, d, s) => new HolyWater(g, d, s),
+  },
+  {
+    id: 'snare',
+    name: 'Iron Snares',
+    icon: 'spell:snare',
+    max: 8,
+    desc: ['Sets iron traps that snap shut on the horde and hold it fast.', '+1 trap', '+20 damage', 'Holds longer', '+1 trap', 'Bigger jaws', '+30 damage', 'Traps re-arm once'],
+    make: (g, d, s) => new IronSnares(g, d, s),
+  },
+  {
+    id: 'sigil',
+    name: 'Banishing Sigil',
+    icon: 'spell:sigil',
+    max: 8,
+    desc: ['Brands a holy sigil under the horde, then banishes all inside.', '+1 sigil', '+25% size', '+40 damage', 'Brands more often', '+1 sigil', '+25% size', '+60 damage'],
+    make: (g, d, s) => new BanishingSigil(g, d, s),
+  },
+  // ---- Elf Ranger
+  {
+    id: 'arrows',
+    name: 'Elven Arrows',
+    icon: 'spell:arrows',
+    max: 8,
+    desc: ['A fan of arrows flies at the nearest foe.', '+1 arrow', '+5 damage', 'Pierces +1', '+1 arrow', 'Fires faster', '+7 damage', '+2 arrows, pierces +1'],
+    make: (g, d, s) => new ElvenArrows(g, d, s),
+  },
+  {
+    id: 'rain',
+    name: 'Arrow Rain',
+    icon: 'spell:rain',
+    max: 8,
+    desc: ['Arrows hail down on a patch of the horde.', '+4 arrows', '+25% area', '+4 damage', '+1 volley', 'Falls more often', '+6 damage', '+1 volley, +6 arrows'],
+    make: (g, d, s) => new ArrowRain(g, d, s),
+  },
+  {
+    id: 'thorns',
+    name: 'Thornroot',
+    icon: 'spell:thorns',
+    max: 8,
+    desc: ['Thorny roots burst from the ground and hold the horde.', '+1 patch', '+8 damage', 'Roots hold longer', '+1 patch', 'Wider patches', '+12 damage', '+2 patches'],
+    make: (g, d, s) => new Thornroot(g, d, s),
+  },
+  {
+    id: 'gale',
+    name: 'Gale Shot',
+    icon: 'spell:gale',
+    max: 8,
+    desc: ['A charged arrow of wind tears through every foe in a line.', '+1 arrow', '+20 damage', 'Bigger arrow, harder push', 'Fires faster', '+1 arrow', '+30 damage', '+2 arrows'],
+    make: (g, d, s) => new GaleShot(g, d, s),
   },
 ];
 

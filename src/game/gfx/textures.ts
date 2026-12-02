@@ -154,4 +154,54 @@ export function buildTextures(scene: Phaser.Scene) {
     c.fillStyle = '#fff3a0';
     c.fillRect(7, 7, 1, 1);
   });
+
+  // the Witch Hunter's iron snare, open and sprung, and a flask of holy water
+  const PAL: Record<string, string> = { o: '#110d16', d: '#3a3e4a', m: '#6a7080', l: '#a8aebc', w: '#e8ecf4', c: '#5a3a22', g: '#fff0b0', b: '#9ad0ff', B: '#d8f0ff' };
+  const grid = (key: string, rows: string[]) =>
+    canvas(scene, key, rows[0].length, rows.length, (c) => {
+      rows.forEach((row, y) =>
+        [...row].forEach((ch, x) => {
+          if (ch === '.') return;
+          c.fillStyle = PAL[ch];
+          c.fillRect(x, y, 1, 1);
+        }),
+      );
+    });
+  grid('trap', [
+    '..o.o.o.o.o..',
+    '.olololololo.',
+    'oldddddddddlo',
+    'old.......dlo',
+    'om..ooooo..mo',
+    'om..ocmco..mo',
+    'om..ooooo..mo',
+    'old.......dlo',
+    'oldddddddddlo',
+    '.olololololo.',
+    '..o.o.o.o.o..',
+  ]);
+  grid('trap_shut', [
+    '.............',
+    '.............',
+    '..ooooooooo..',
+    '.olmlmlmlmlo.',
+    'oldddddddddlo',
+    'omwlwlwlwlwmo',
+    'oldddddddddlo',
+    '.olmlmlmlmlo.',
+    '..ooooooooo..',
+    '.............',
+    '.............',
+  ]);
+  grid('flask', [
+    '..ooo..',
+    '..oco..',
+    '.oolo..',
+    'oBwbbo.',
+    'obBbbbo',
+    'obbbBbo',
+    'obbbbbo',
+    '.obbbo.',
+    '..ooo..',
+  ]);
 }

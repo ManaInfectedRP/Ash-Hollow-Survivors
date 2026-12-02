@@ -287,6 +287,143 @@ const DRAW: Record<string, (c: C) => void> = {
     line(c, 14, 9, 12, 10, '#e0f6ff');
     line(c, 3, 13, 4, 11, '#e0f6ff');
   },
+
+  // ---- Witch Hunter
+  // a heavy silver crossbow bolt with a glint
+  silver(c) {
+    line(c, 2, 13, 11, 4, '#6a4226');
+    line(c, 3, 13, 12, 4, '#9a6a3c');
+    px(c, 2, 11, '#9a2a30');
+    px(c, 4, 13, '#9a2a30');
+    px(c, 1, 12, '#6a1a20');
+    px(c, 3, 14, '#6a1a20');
+    line(c, 11, 3, 13, 3, '#a8aebc');
+    line(c, 12, 2, 12, 5, '#a8aebc');
+    px(c, 12, 4, '#d0d6e4');
+    px(c, 13, 2, '#f4f6ff');
+    px(c, 14, 1, '#ffffff');
+    px(c, 9, 2, '#f4f6ff');
+    px(c, 14, 6, '#d0d6e4');
+  },
+  // a flask of holy water marked with a cross
+  holywater(c) {
+    disc(c, 8, 10, 4.6, '#2a5aa8');
+    disc(c, 8, 10.4, 3.8, '#5a9ae0');
+    disc(c, 7, 9, 1.6, '#bfe8ff');
+    for (let y = 2; y <= 5; y++) line(c, 7, y, 9, y, '#d8ecff');
+    line(c, 6, 1, 10, 1, '#7a4a20');
+    line(c, 7, 2, 9, 2, '#9a6228');
+    line(c, 8, 8, 8, 13, '#fff0b0');
+    line(c, 6, 10, 10, 10, '#fff0b0');
+    px(c, 2, 4, '#fff0b0');
+    px(c, 13, 3, '#fff0b0');
+    px(c, 14, 8, '#ffd060');
+  },
+  // a sprung iron snare: two rows of teeth
+  snare(c) {
+    ring(c, 8, 8, 6.4, '#6a7080', Math.PI * 1.05, Math.PI * 1.95);
+    ring(c, 8, 8, 6.4, '#6a7080', Math.PI * 0.05, Math.PI * 0.95);
+    ring(c, 8, 8, 5.4, '#a8aebc', Math.PI * 1.1, Math.PI * 1.9);
+    ring(c, 8, 8, 5.4, '#a8aebc', Math.PI * 0.1, Math.PI * 0.9);
+    for (let x = 4; x <= 12; x += 2) {
+      px(c, x, 6, '#e8ecf4');
+      px(c, x - 1, 9, '#e8ecf4');
+    }
+    line(c, 3, 7, 13, 7, '#3a3e4a');
+    line(c, 3, 8, 13, 8, '#3a3e4a');
+    disc(c, 8, 8, 1.2, '#5a3a22');
+    px(c, 1, 8, '#6a7080');
+    px(c, 14, 8, '#6a7080');
+  },
+  // a burning holy sigil: ring and five-pointed star
+  sigil(c) {
+    ring(c, 8, 8, 7.2, '#c89030');
+    ring(c, 8, 8, 6.3, '#ffd060');
+    const pts: [number, number][] = [];
+    for (let v = 0; v < 5; v++) {
+      const a = -Math.PI / 2 + (v * Math.PI * 2) / 5;
+      pts.push([7.5 + Math.cos(a) * 5.4, 7.6 + Math.sin(a) * 5.4]);
+    }
+    for (let v = 0; v < 5; v++) {
+      const [x0, y0] = pts[v];
+      const [x1, y1] = pts[(v + 2) % 5];
+      line(c, x0, y0, x1, y1, '#fff0b0');
+    }
+    px(c, 7, 7, '#ffffff');
+    px(c, 8, 8, '#ffffff');
+  },
+  // ---- Elf Ranger
+  // three arrows fanning out
+  arrows(c) {
+    const arrow = (x0: number, y0: number, x1: number, y1: number) => {
+      line(c, x0, y0, x1, y1, '#c8a868');
+      px(c, x1, y1, '#e4e8f6');
+      px(c, x0, y0, '#5a8a52');
+      px(c, x0 - 1, y0, '#3c6842');
+      px(c, x0, y0 + 1, '#3c6842');
+    };
+    arrow(2, 13, 9, 2);
+    arrow(2, 13, 14, 8);
+    arrow(2, 13, 13, 3);
+    px(c, 14, 2, '#ffffff');
+    px(c, 10, 1, '#ffffff');
+    px(c, 15, 8, '#ffffff');
+  },
+  // arrows falling onto the ground
+  rain(c) {
+    for (const [x, y] of [
+      [3, 1],
+      [8, 3],
+      [12, 0],
+    ]) {
+      line(c, x, y, x + 1, y + 7, '#c8a868');
+      px(c, x + 1, y + 8, '#e4e8f6');
+      px(c, x - 1, y, '#5a8a52');
+      px(c, x + 1, y, '#5a8a52');
+    }
+    line(c, 1, 14, 14, 14, '#4a3a2a');
+    line(c, 2, 15, 13, 15, '#2a2018');
+    line(c, 5, 11, 5, 13, '#c8a868');
+    px(c, 4, 11, '#5a8a52');
+    px(c, 6, 11, '#5a8a52');
+    line(c, 11, 11, 11, 13, '#c8a868');
+    px(c, 10, 11, '#5a8a52');
+    px(c, 12, 11, '#5a8a52');
+  },
+  // brambles bursting from the ground
+  thorns(c) {
+    const spike = (x: number, h: number, lean: number) => {
+      for (let i = 0; i < h; i++) {
+        const xx = x + lean * (i / h) * 2;
+        px(c, xx, 14 - i, i < h / 2 ? '#2a4a1a' : '#5a7a32');
+        if (i < h * 0.4) px(c, xx + 1, 14 - i, '#2a4a1a');
+      }
+      px(c, x + lean * 2, 14 - h, '#c8d890');
+    };
+    spike(2, 7, 1);
+    spike(6, 11, 0.5);
+    spike(9, 9, -0.5);
+    spike(12, 6, -1);
+    px(c, 7, 8, '#c8d890');
+    px(c, 5, 10, '#c8d890');
+    px(c, 10, 9, '#c8d890');
+    line(c, 1, 15, 14, 15, '#3a2a18');
+  },
+  // an arrow riding a gust of wind
+  gale(c) {
+    line(c, 1, 8, 13, 8, '#c8a868');
+    line(c, 12, 6, 14, 8, '#e4e8f6');
+    line(c, 12, 10, 14, 8, '#e4e8f6');
+    px(c, 15, 8, '#ffffff');
+    px(c, 1, 7, '#5a8a52');
+    px(c, 2, 7, '#5a8a52');
+    px(c, 1, 9, '#3c6842');
+    px(c, 2, 9, '#3c6842');
+    ring(c, 6, 4, 2.6, '#bfe8ff', Math.PI * 0.6, Math.PI * 1.9);
+    line(c, 7, 2, 12, 2, '#bfe8ff');
+    ring(c, 8, 12, 2.4, '#9ad0ff', Math.PI * 0.1, Math.PI * 1.4);
+    line(c, 9, 14, 13, 14, '#9ad0ff');
+  },
 };
 
 const cache = new Map<string, string>();

@@ -75,7 +75,7 @@ const KEY = 'ash-survivors-meta';
 
 /** characters you own from the start; the rest are bought in the shop */
 export const STARTERS = ['knight', 'adept'];
-export const CHAR_PRICES: Record<string, number> = { warden: 400, hunter: 600, pilgrim: 900, reaper: 1200, tempest: 1500, regent: 2000 };
+export const CHAR_PRICES: Record<string, number> = { warden: 400, hunter: 600, pilgrim: 900, reaper: 1200, tempest: 1500, regent: 2000, witchhunter: 2400, ranger: 2800 };
 
 interface Saved {
   gold: number;
