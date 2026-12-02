@@ -332,6 +332,47 @@ class Sfx {
     this.burst(0.25, 'bandpass', 520, 180, 0.2, 1.5);
     this.sample('stones', 0.1, 1.5);
   }
+  /** a low wet hiss, quiet: it ticks often */
+  miasma() {
+    if (!this.gate('miasma', 600)) return;
+    this.burst(0.5, 'bandpass', 380, 220, 0.05, 2);
+  }
+  /** squeaks and the patter of many feet */
+  rats() {
+    if (!this.gate('rats', 250)) return;
+    for (let i = 0; i < 4; i++) this.tone(2400 + Math.random() * 900, 1800 + Math.random() * 600, 0.06, 'square', 0.02, i * 0.06 + Math.random() * 0.03, 4000);
+    this.burst(0.5, 'highpass', 3000, 5000, 0.06);
+  }
+  boneSpear() {
+    if (!this.gate('bonespear', 90)) return;
+    this.burst(0.09, 'bandpass', 1500, 500, 0.15, 2);
+    this.sample('stones', 0.08, 2);
+  }
+  /** an eerie rising moan as the dead get up */
+  raise() {
+    if (!this.gate('raise', 300)) return;
+    this.tone(110, 220, 0.6, 'sawtooth', 0.04, 0, 600);
+    this.tone(165, 330, 0.6, 'sine', 0.05, 0.05);
+    this.sample('stones', 0.1, 0.9, 0.1);
+  }
+  corpseBurst() {
+    if (!this.gate('corpseburst', 80)) return;
+    this.burst(0.3, 'lowpass', 1100, 140, 0.28);
+    this.tone(160, 50, 0.25, 'sine', 0.2);
+  }
+  /** a chattering skull bursting against the horde */
+  skull() {
+    if (!this.gate('skull', 110)) return;
+    this.burst(0.18, 'bandpass', 1400, 400, 0.14, 2);
+    this.sample('stones', 0.08, 2.3);
+  }
+  /** a rattling whirlwind of bone */
+  boneStorm() {
+    if (!this.gate('bonestorm', 300)) return;
+    this.burst(0.9, 'bandpass', 900, 2400, 0.1, 1.2);
+    this.sample('stones', 0.18, 1.7);
+    this.sample('stones', 0.12, 2.1, 0.15);
+  }
 
   // ------------------------------------------------------------------ combat
   enemyHit() {

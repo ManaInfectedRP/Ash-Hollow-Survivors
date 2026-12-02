@@ -2,8 +2,8 @@ import { create } from 'zustand';
 import type { Stats } from './core/Player';
 
 /**
- * Between-run progression: gold collected in a run is banked when it ends, and spent in the
- * title-screen shop on permanent ranks that apply to every later run. Saved in localStorage.
+ * Between-run progression: gold carried out of a won run is banked and spent in the Store, on
+ * heroes and on each hero's own skill tree. Saved in localStorage.
  */
 export type Branch = 'wrath' | 'fortune' | 'survival';
 
@@ -75,92 +75,132 @@ const KEY = 'ash-survivors-meta';
 
 /** characters you own from the start; the rest are bought in the shop */
 export const STARTERS = ['knight', 'adept'];
-export const CHAR_PRICES: Record<string, number> = { warden: 400, hunter: 600, pilgrim: 900, reaper: 1200, tempest: 1500, regent: 2000, witchhunter: 2400, ranger: 2800 };
+export const CHAR_PRICES: Record<string, number> = { warden: 400, hunter: 600, pilgrim: 900, reaper: 1200, tempest: 1500, regent: 2000, witchhunter: 2400, ranger: 2800, plague: 3200, necro: 3600 };
 
+export type Ranks = Record<string, number>;
+const NONE: Ranks = {};
+
+/**
+ * Every hero has a skill tree of their own. Dying (or giving up) loses the run's gold and burns
+ * that hero's tree down to nothing; slaying the Ashen King, or cashing out at one of the endless
+ * night's checkpoints, banks the gold and keeps the tree.
+ */
 interface Saved {
   gold: number;
-  ranks: Record<string, number>;
   chars: string[];
+  trees: Record<string, Ranks>;
+  /** the hero out on a run right now: if the page closes mid-run, that run counts as a death */
+  active: string | null;
 }
+
+/** gold that one tree's ranks cost */
+export function treeValue(ranks: Ranks) {
+  let v = 0;
+  for (const d of SHOP) for (let r = 0; r < (ranks[d.id] ?? 0); r++) v += costOf(d, r);
+  for (let r = 0; r < (ranks[ASCEND.id] ?? 0); r++) v += ascendCost(r);
+  return v;
+}
+
+/** total ranks bought in a tree */
+export const treeRanks = (ranks: Ranks | undefined) => Object.values(ranks ?? NONE).reduce((a, b) => a + b, 0);
 
 function load(): Saved {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
+    const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved> & { ranks?: Ranks };
     const chars = [...new Set([...STARTERS, ...(Array.isArray(s.chars) ? s.chars : [])])];
-    return { gold: Math.max(0, Math.floor(s.gold ?? 0)), ranks: s.ranks ?? {}, chars };
+    let gold = Math.max(0, Math.floor(s.gold ?? 0));
+    const trees: Record<string, Ranks> = s.trees && typeof s.trees === 'object' ? { ...s.trees } : {};
+    // the old shared tree: there's no telling which hero it belonged to, so it's sold back
+    if (s.ranks && !s.trees) gold += treeValue(s.ranks);
+    const active = typeof s.active === 'string' ? s.active : null;
+    // a run that never ended (tab closed, page reloaded) is a run that was lost
+    if (active) delete trees[active];
+    const out = { gold, chars, trees, active: null };
+    if (active || s.ranks) save(out);
+    return out;
   } catch {
-    return { gold: 0, ranks: {}, chars: [...STARTERS] };
+    return { gold: 0, chars: [...STARTERS], trees: {}, active: null };
   }
 }
 
 function save(s: Saved) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify({ gold: s.gold, chars: s.chars, trees: s.trees, active: s.active }));
   } catch {
     /* private mode: progress lasts for this session only */
   }
 }
 
 interface MetaState extends Saved {
-  buy: (id: string) => boolean;
+  buy: (charId: string, id: string) => boolean;
   buyChar: (id: string) => boolean;
-  refund: () => void;
-  addGold: (n: number) => void;
+  /** sell a hero's ranks back at full price */
+  refund: (charId: string) => void;
+  /** a run starts (or goes on into the endless night): its hero's tree is now at stake */
+  beginRun: (charId: string) => void;
+  /** the run is safe: bank its gold, the tree stays */
+  bank: (gold: number) => void;
+  /** the run was lost: no gold, and the hero's tree is gone. Returns the ranks that burned. */
+  lose: (charId: string) => number;
 }
 
-export const useMeta = create<MetaState>((set, get) => ({
-  ...load(),
-  buy: (id) => {
-    const { gold, ranks, chars } = get();
-    const r = ranks[id] ?? 0;
-    if (id === ASCEND.id) {
-      if (!allMastered(ranks)) return false;
-      const c = ascendCost(r);
+export const useMeta = create<MetaState>((set, get) => {
+  const commit = (patch: Partial<Saved>) => {
+    const s = get();
+    const next: Saved = { gold: s.gold, chars: s.chars, trees: s.trees, active: s.active, ...patch };
+    save(next);
+    set(next);
+  };
+  return {
+    ...load(),
+    buy: (charId, id) => {
+      const { gold, trees, chars } = get();
+      if (!chars.includes(charId)) return false;
+      const ranks = trees[charId] ?? NONE;
+      const r = ranks[id] ?? 0;
+      let c: number;
+      if (id === ASCEND.id) {
+        if (!allMastered(ranks)) return false;
+        c = ascendCost(r);
+      } else {
+        const d = SHOP.find((x) => x.id === id);
+        if (!d || r >= d.max || !isUnlocked(d, ranks)) return false;
+        c = costOf(d, r);
+      }
       if (gold < c) return false;
-      const next = { gold: gold - c, ranks: { ...ranks, [id]: r + 1 }, chars };
-      save(next);
-      set(next);
+      commit({ gold: gold - c, trees: { ...trees, [charId]: { ...ranks, [id]: r + 1 } } });
       return true;
-    }
-    const d = SHOP.find((x) => x.id === id);
-    if (!d || r >= d.max || !isUnlocked(d, ranks)) return false;
-    const c = costOf(d, r);
-    if (gold < c) return false;
-    const next = { gold: gold - c, ranks: { ...ranks, [id]: r + 1 }, chars };
-    save(next);
-    set(next);
-    return true;
-  },
-  buyChar: (id) => {
-    const { gold, ranks, chars } = get();
-    const price = CHAR_PRICES[id];
-    if (price === undefined || chars.includes(id) || gold < price) return false;
-    const next = { gold: gold - price, ranks, chars: [...chars, id] };
-    save(next);
-    set(next);
-    return true;
-  },
-  /** sell every rank back at full price (characters stay yours) */
-  refund: () => {
-    const { gold, ranks, chars } = get();
-    let back = 0;
-    for (const d of SHOP) for (let r = 0; r < (ranks[d.id] ?? 0); r++) back += costOf(d, r);
-    for (let r = 0; r < (ranks[ASCEND.id] ?? 0); r++) back += ascendCost(r);
-    const next = { gold: gold + back, ranks: {}, chars };
-    save(next);
-    set(next);
-  },
-  addGold: (n) => {
-    const { gold, ranks, chars } = get();
-    const next = { gold: gold + Math.max(0, Math.floor(n)), ranks, chars };
-    save(next);
-    set(next);
-  },
-}));
+    },
+    buyChar: (id) => {
+      const { gold, chars } = get();
+      const price = CHAR_PRICES[id];
+      if (price === undefined || chars.includes(id) || gold < price) return false;
+      commit({ gold: gold - price, chars: [...chars, id] });
+      return true;
+    },
+    refund: (charId) => {
+      const { gold, trees } = get();
+      const back = treeValue(trees[charId] ?? NONE);
+      const rest = { ...trees };
+      delete rest[charId];
+      commit({ gold: gold + back, trees: rest });
+    },
+    beginRun: (charId) => commit({ active: charId }),
+    bank: (n) => commit({ gold: get().gold + Math.max(0, Math.floor(n)), active: null }),
+    lose: (charId) => {
+      const { trees } = get();
+      const burned = treeRanks(trees[charId]);
+      const rest = { ...trees };
+      delete rest[charId];
+      commit({ trees: rest, active: null });
+      return burned;
+    },
+  };
+});
 
-/** apply every bought rank to a stat block */
-export function applyMeta(s: Stats) {
-  const ranks = useMeta.getState().ranks;
+/** apply every rank a hero has bought to a stat block */
+export function applyMeta(s: Stats, charId: string) {
+  const ranks = useMeta.getState().trees[charId] ?? NONE;
   for (const d of SHOP) {
     const r = ranks[d.id] ?? 0;
     if (r > 0) d.apply(s, r);

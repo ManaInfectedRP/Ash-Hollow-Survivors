@@ -156,7 +156,7 @@ export function buildTextures(scene: Phaser.Scene) {
   });
 
   // the Witch Hunter's iron snare, open and sprung, and a flask of holy water
-  const PAL: Record<string, string> = { o: '#110d16', d: '#3a3e4a', m: '#6a7080', l: '#a8aebc', w: '#e8ecf4', c: '#5a3a22', g: '#fff0b0', b: '#9ad0ff', B: '#d8f0ff' };
+  const PAL: Record<string, string> = { o: '#110d16', d: '#3a3e4a', m: '#6a7080', l: '#a8aebc', w: '#e8ecf4', c: '#5a3a22', g: '#fff0b0', b: '#9ad0ff', B: '#d8f0ff', v: '#5aa830', V: '#b8f070', r: '#3a2e2c', R: '#5e4c46', p: '#c88a8a', e: '#ff3a30', G: '#7dff9a', s: '#c8c0a8' };
   const grid = (key: string, rows: string[]) =>
     canvas(scene, key, rows[0].length, rows.length, (c) => {
       rows.forEach((row, y) =>
@@ -203,5 +203,44 @@ export function buildTextures(scene: Phaser.Scene) {
     'obbbbbo',
     '.obbbo.',
     '..ooo..',
+  ]);
+  // the Plague Doctor's flask of blight, and a plague rat (two scurrying frames, facing right)
+  grid('blight_flask', [
+    '..ooo..',
+    '..oco..',
+    '.oolo..',
+    'oVwvvo.',
+    'ovVvvvo',
+    'ovvvVvo',
+    'ovvvvvo',
+    '.ovvvo.',
+    '..ooo..',
+  ]);
+  // the Necromancer's burning skull, facing right
+  grid('skull_minion', [
+    '..ooooo..',
+    '.owwwwwo.',
+    'owwwwwwso',
+    'owwoGwoGo',
+    'owwwwwowo',
+    '.owswsoo.',
+    '..owowo..',
+    '...ooo...',
+  ]);
+  grid('rat0', [
+    '.......oo...',
+    '..oooooRpo..',
+    '.oRRRRRRReo.',
+    'proRRRRRRRRo',
+    'p.orrrrrroo.',
+    '...oo...oo..',
+  ]);
+  grid('rat1', [
+    '.......oo...',
+    '..oooooRpo..',
+    '.oRRRRRRReo.',
+    '.poRRRRRRRRo',
+    'p..orrrrroo.',
+    '....oo.oo...',
   ]);
 }

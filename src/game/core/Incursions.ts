@@ -280,7 +280,7 @@ class Rift implements Incursion {
 }
 
 // ------------------------------------------------------------------ Ember Bearer
-/** the glow and sparks around an Ember Bearer (spawned by the horde, every 1000th enemy) */
+/** the glow and sparks around an Ember Bearer (spawned by the horde, every 10,000th enemy) */
 class EmberBearer implements Incursion {
   readonly kind = 'bearer' as const;
   private t = 0;

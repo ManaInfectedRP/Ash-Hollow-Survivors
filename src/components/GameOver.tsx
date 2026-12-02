@@ -13,7 +13,10 @@ export function GameOver() {
   const total = r.damage.reduce((a, b) => a + b.dmg, 0) || 1;
   return (
     <div className="modal over">
-      <h2 className={r.victory ? 'win' : 'lose'}>{r.victory ? 'The flame endures' : r.endless ? 'The endless night claims you' : 'You died'}</h2>
+      <h2 className={r.victory ? 'win' : 'lose'}>
+        {r.checkpoint ? 'Dawn is still far' : r.victory ? 'The flame endures' : r.endless ? 'The endless night claims you' : 'You died'}
+      </h2>
+      {r.checkpoint && <p className="sub">{fmtTime(r.time)} into the night. Take what you carry home, or go deeper.</p>}
       <div className="summary">
         <div>
           <b>{fmtTime(r.time)}</b>survived
@@ -32,9 +35,16 @@ export function GameOver() {
         </div>
       </div>
       {TOP10_OPEN && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
-      <p className="gold-line">
-        <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the shop
-      </p>
+      {r.victory ? (
+        <p className="gold-line">
+          <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the Store · {r.character}'s blessings are kept
+        </p>
+      ) : (
+        <p className="gold-line lost">
+          <span className="coin" /> {r.goldLost > 0 ? `${fmtNum(r.goldLost)} gold lost in the dark` : 'No gold carried out'}
+          {r.blessingsLost > 0 && ` · ${r.character}'s ${r.blessingsLost} blessing${r.blessingsLost === 1 ? '' : 's'} burned away`}
+        </p>
+      )}
       <table className="dmg">
         <tbody>
           {r.damage.map((d) => (
@@ -55,16 +65,20 @@ export function GameOver() {
       </table>
       <div className="actions">
         {r.canContinue && (
-          <button className="btn danger continue" onClick={() => bus.emit('continue')} title="Keep this run going: twice the spawn rate, twice the enemy damage">
-            Continue · Endless night
-            <span className="sub-label">×2 enemies · ×2 damage</span>
+          <button
+            className="btn danger continue"
+            onClick={() => bus.emit('continue')}
+            title={`Keep this run going: twice the spawn rate, twice the enemy damage. Die out there and the gold since now, and ${r.character}'s blessings, are lost.`}
+          >
+            {r.checkpoint ? 'Go deeper' : 'Continue · Endless night'}
+            <span className="sub-label">{r.checkpoint ? 'next chance to leave in 15 min' : '×2 enemies · ×2 damage'} · blessings at stake</span>
           </button>
         )}
         <button className={`btn ${r.canContinue ? '' : 'primary'}`} onClick={() => bus.emit('retry')}>
           Again
         </button>
-        <button className="btn" onClick={() => bus.emit('quit')}>
-          Main menu
+        <button className={`btn ${r.canContinue ? 'primary' : ''}`} onClick={() => bus.emit('quit')}>
+          Main menu{r.victory ? ' · saved' : ''}
         </button>
       </div>
     </div>

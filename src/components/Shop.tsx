@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHAR_PRICES, STARTERS, useMeta } from '../game/meta';
+import { CHAR_PRICES, treeRanks, treeValue, useMeta } from '../game/meta';
 import { SkillTree } from './SkillTree';
 import { CHARACTERS } from '../game/data/characters';
 import { WEAPONS } from '../game/weapons/weapons';
@@ -7,38 +7,57 @@ import { Portrait } from './Title';
 import { sfx } from '../game/systems/Sfx';
 import { Icon, fmtNum } from './common';
 
-/** The bonfire shop: permanent ranks bought with banked gold. */
-export function Shop({ onClose }: { onClose: () => void }) {
+/**
+ * The Store: unlock heroes with banked gold, then open a hero to buy blessings in their own skill
+ * tree. A hero's tree burns away when they die on a run.
+ */
+export function Shop({ onClose, hero = null }: { onClose: () => void; hero?: string | null }) {
   const gold = useMeta((s) => s.gold);
-  const ranks = useMeta((s) => s.ranks);
-  const refund = useMeta((s) => s.refund);
   const chars = useMeta((s) => s.chars);
+  const trees = useMeta((s) => s.trees);
   const buyChar = useMeta((s) => s.buyChar);
-  const [confirm, setConfirm] = useState(false);
-  const spent = Object.values(ranks).some((r) => r > 0);
+  const [open, setOpen] = useState<string | null>(() => (hero && useMeta.getState().chars.includes(hero) ? hero : null));
+
+  const bank = (
+    <div className="bank">
+      <span className="coin" /> {fmtNum(gold)}
+    </div>
+  );
+
+  if (open) return <HeroTree charId={open} bank={bank} onBack={() => (setOpen(null), sfx.menu(false))} />;
 
   return (
     <div className="modal shop">
       <h2>The Bonfire</h2>
-      <p className="sub">Gold carried out of the night buys strength for every run after.</p>
-      <div className="bank">
-        <span className="coin" /> {fmtNum(gold)}
-      </div>
-      <h3 className="shop-head">Blessings</h3>
-      <SkillTree />
-      <h3 className="shop-head">Heroes</h3>
+      <p className="sub">Unlock a hero, then open them to buy blessings in their own tree. Die, and that hero's tree burns.</p>
+      {bank}
       <div className="shop-chars">
-        {CHARACTERS.filter((c) => !STARTERS.includes(c.id)).map((c) => {
+        {CHARACTERS.map((c) => {
           const owned = chars.includes(c.id);
           const price = CHAR_PRICES[c.id] ?? 0;
           const can = !owned && gold >= price;
           const spell = WEAPONS.find((w) => w.id === c.start)!;
+          const ranks = treeRanks(trees[c.id]);
           return (
-            <button key={c.id} className={`shop-char ${owned ? 'owned' : ''} ${can ? 'can' : ''}`} disabled={!can} onClick={() => buyChar(c.id) && sfx.chest()}>
+            <button
+              key={c.id}
+              className={`shop-char ${owned ? 'owned' : ''} ${can ? 'can' : ''} ${c.id === hero ? 'hl' : ''}`}
+              disabled={!owned && !can}
+              title={owned ? `Open ${c.name}'s skill tree` : `Unlock ${c.name}`}
+              onClick={() => {
+                if (owned) {
+                  setOpen(c.id);
+                  sfx.menu(true);
+                } else if (buyChar(c.id)) sfx.chest();
+              }}
+            >
               <Portrait sheet={c.sheet} scale={2} />
               <div className="card-name">{c.name}</div>
-              <div className="card-desc">
-                {spell.name} · {c.bonusText}
+              <div className="card-spell" title={spell.name}>
+                {spell.name}
+              </div>
+              <div className="card-bonus" title={c.bonusText}>
+                {c.bonusText}
               </div>
               <div className="spellbook small">
                 {c.spells.map((id) => {
@@ -52,10 +71,10 @@ export function Shop({ onClose }: { onClose: () => void }) {
               </div>
               <div className="price">
                 {owned ? (
-                  'owned'
+                  <span className="ranks">{ranks ? `${ranks} blessing${ranks === 1 ? '' : 's'}` : 'No blessings'}</span>
                 ) : (
                   <>
-                    <span className="coin" /> {fmtNum(price)}
+                    🔒 <span className="coin" /> {fmtNum(price)}
                   </>
                 )}
               </div>
@@ -67,17 +86,44 @@ export function Shop({ onClose }: { onClose: () => void }) {
         <button className="btn primary" onClick={onClose}>
           Back
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** one hero's skill tree */
+function HeroTree({ charId, bank, onBack }: { charId: string; bank: React.ReactNode; onBack: () => void }) {
+  const c = CHARACTERS.find((x) => x.id === charId)!;
+  const ranks = useMeta((s) => s.trees[charId]);
+  const refund = useMeta((s) => s.refund);
+  const [confirm, setConfirm] = useState(false);
+  const spent = treeRanks(ranks) > 0;
+  return (
+    <div className="modal shop">
+      <div className="hero-head">
+        <Portrait sheet={c.sheet} scale={2} />
+        <div>
+          <h2>{c.name}</h2>
+          <p className="sub">Blessings for {c.name} alone. They burn away if {c.name} dies – slay the Ashen King to keep them.</p>
+        </div>
+      </div>
+      {bank}
+      <SkillTree key={charId} charId={charId} />
+      <div className="actions">
+        <button className="btn primary" onClick={onBack}>
+          All heroes
+        </button>
         {spent &&
           (confirm ? (
             <button
               className="btn danger"
               onClick={() => {
-                refund();
+                refund(charId);
                 setConfirm(false);
                 sfx.menu(false);
               }}
             >
-              Refund everything?
+              Refund {fmtNum(treeValue(ranks ?? {}))} gold?
             </button>
           ) : (
             <button className="btn" onClick={() => setConfirm(true)}>

@@ -27,7 +27,9 @@ export const PASSIVES: PassiveDef[] = [
   { id: 'velocity', name: 'Duelist Rapier', icon: 'rapier', max: 5, desc: '+12% projectile speed, +10% duration', apply: (s, l) => ((s.projSpeed += 0.12 * l), (s.duration += 0.1 * l)) },
 ];
 
-export const MAX_SLOTS = 6;
+/** every hero can carry all 8 spells it knows; passives stay at 6 */
+export const MAX_SPELLS = 8;
+export const MAX_PASSIVES = 6;
 
 /** The player's spells and relics: offers, upgrades and stat recalculation. */
 export class Arsenal {
@@ -55,7 +57,8 @@ export class Arsenal {
     s.magnet *= 1 + (b.magnet ?? 0);
     s.cooldown *= 1 - (b.cooldown ?? 0);
     s.armor += b.armor ?? 0;
-    applyMeta(s);
+    s.duration += b.duration ?? 0;
+    applyMeta(s, this.g.player.char.id);
     for (const [id, lv] of this.passives) PASSIVES.find((p) => p.id === id)!.apply(s, lv);
     this.g.player.applyStats(s);
   }
@@ -84,13 +87,13 @@ export class Arsenal {
           w: 1.2,
         });
       }
-    if (this.weapons.length < MAX_SLOTS)
+    if (this.weapons.length < MAX_SPELLS)
       for (const d of WEAPONS)
         if (this.g.player.char.spells.includes(d.id) && !this.weapons.some((w) => w.def === d)) pool.push({ o: { kind: 'weapon', id: d.id, name: d.name, icon: d.icon, level: 1, isNew: true, desc: d.desc[0] }, w: 1 });
     for (const p of PASSIVES) {
       const lv = this.passives.get(p.id);
       if (lv !== undefined && lv < p.max) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: lv + 1, isNew: false, desc: p.desc }, w: 1 });
-      else if (lv === undefined && this.passives.size < MAX_SLOTS) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: 1, isNew: true, desc: p.desc }, w: 0.7 });
+      else if (lv === undefined && this.passives.size < MAX_PASSIVES) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: 1, isNew: true, desc: p.desc }, w: 0.7 });
     }
     const out: Offer[] = [];
     while (out.length < n && pool.length) {

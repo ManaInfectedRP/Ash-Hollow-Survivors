@@ -256,6 +256,156 @@ def elf_ranger(f, name):
     f.outline_new(before)
 
 
+# ------------------------------------------------------------------ Plague Doctor
+PD_TABLE = {
+    # a WWII olive-drab field uniform and greatcoat
+    hx('1e2616'): hx('1e2014'),
+    hx('22281a'): hx('25281a'),
+    hx('2e3a20'): hx('31351f'),
+    hx('343e26'): hx('393d25'),
+    hx('34421e'): hx('3e4326'),
+    hx('4a5636'): hx('4c5130'),
+    hx('4a5a32'): hx('525834'),
+    hx('4e5e2e'): hx('585e36'),
+    hx('6a7a48'): hx('737a4e'),
+    # webbing and belt: khaki; buckles: dull brass
+    hx('5e4230'): hx('9a8a5a'),
+    hx('a07828'): hx('8a7a40'),
+    hx('e0b850'): hx('b8a868'),
+    hx('ffc050'): hx('d8c890'),
+    hx('d0501a'): hx('8a7a40'),
+}
+# the plague mask: dark oiled leather, a long tan beak and a round glass eye
+MASK = {hx('8a5e4a'): hx('2a1e16'), hx('c48e6e'): hx('4a3424'), hx('e0b090'): hx('5e4430')}
+BEAK = [(1, 2, 'b89a6a'), (2, 2, '9a7c50'), (1, 3, '9a7c50'), (2, 3, '9a7c50'), (3, 3, '7a5e3a'), (1, 4, '7a5e3a'), (2, 4, '7a5e3a'), (3, 4, '5e4428'), (4, 4, '5e4428')]
+PD_HAT = {'o': OUTLINE, 'd': hx('2c301c'), 'm': hx('474c2c'), 'l': hx('646a40'), 'L': hx('7e8452'), 'b': hx('1e2014')}
+# a steel helmet over the hood: a round dome and a short brim
+PD_HAT_ROWS = [
+    '...oooo....',
+    '..oLlmmo...',
+    '.oLlmmmmo..',
+    '.olmmmmmdo.',
+    'odddddddddo',
+    '.ooooooooo.',
+]
+PD_HAT_FALLEN = [
+    '..oooo...',
+    '.oLlmmo..',
+    'olmmmmmdo',
+    'oddddddo.',
+    '.oooooo..',
+]
+
+
+def plague_doctor(f, name):
+    before = f.mask()
+    head = None if name in NO_HEAD or name in LYING else head_of(f)
+    face = head['face'] if head else []
+    recolor(f, PD_TABLE)
+    if face:
+        fx1 = max(x for x, _ in face)
+        fy0 = min(y for _, y in face)
+        for x, y in face:
+            f.set(x, y, MASK.get(f.rgb(x, y), hx('4a3424')))
+        for dx, dy, c in BEAK:
+            f.set(fx1 + dx, fy0 + dy, hx(c))
+        # a round glass eye in a brass rim, with a glint
+        f.set(fx1 - 1, fy0 + 1, hx('d8f0b0'))
+        f.set(fx1 - 2, fy0 + 1, hx('8a7a40'))
+        f.set(fx1 - 1, fy0, hx('8a7a40'))
+        f.set(fx1, fy0 + 1, hx('8a7a40'))
+        cx = (head['x0'] + head['x1']) // 2
+        ox = cx - 5
+        oy = head['top'] - 3
+        for j, row in enumerate(PD_HAT_ROWS):
+            for i, ch in enumerate(row):
+                if ch != '.':
+                    f.set(ox + i, oy + j, PD_HAT[ch])
+    elif name in LYING:
+        for x, y in f.opaque():
+            c = f.rgb(x, y)
+            if c in MASK:
+                f.set(x, y, MASK[c])
+        pts = f.opaque()
+        if pts:
+            x0 = min(x for x, _ in pts)
+            y1 = max(y for _, y in pts)
+            for j, row in enumerate(PD_HAT_FALLEN):
+                for i, ch in enumerate(row):
+                    if ch != '.':
+                        f.set(x0 - 9 + i, y1 - len(PD_HAT_FALLEN) + 1 + j, PD_HAT[ch])
+    f.outline_new(before)
+
+
+# ------------------------------------------------------------------ Necromancer
+NC_TABLE = {
+    # the robe: black, a faint violet in the highlights
+    hx('b8c8dc'): hx('0e0c12'),
+    hx('c4d4e8'): hx('15121b'),
+    hx('d8e4f0'): hx('1c1824'),
+    hx('e4ecf6'): hx('25202e'),
+    hx('f0f6fc'): hx('2f2a3a'),
+    hx('ffffff'): hx('3a344a'),
+    # gold trim and sash: old bone
+    hx('d8b050'): hx('8a8070'),
+    hx('fff0b0'): hx('c8c0a4'),
+    hx('e0b850'): hx('a89e86'),
+    hx('d0501a'): hx('6a6254'),
+    # hands: bone
+    hx('8a5e4a'): hx('8a8270'),
+    hx('c48e6e'): hx('c8c0a8'),
+    hx('e0b090'): hx('e4dec8'),
+}
+GHOST = hx('7dff9a')
+BONE = [hx('8a8270'), hx('bab29a'), hx('ddd6c0'), hx('f2eedc')]
+SOCKET = hx('120e14')
+
+
+def necromancer(f, name):
+    before = f.mask()
+    head = None if name in NO_HEAD or name in LYING else head_of(f)
+    face = head['face'] if head else []
+    if face:
+        fx1 = max(x for x, _ in face)
+        fy0 = min(y for _, y in face)
+        fy1 = max(y for _, y in face)
+        x0, x1, top = head['x0'], head['x1'], head['top']
+        # the whole hooded head becomes a bare skull, lit from the front
+        skull = [(x, y) for (x, y) in f.opaque() if top <= y <= fy1 and f.rgb(x, y) != OUTLINE and x >= x0 - 1]
+    recolor(f, NC_TABLE)
+    if face:
+        for x, y in skull:
+            k = 3 if x >= fx1 else 2 if x >= x0 + 3 else 1 if x >= x0 + 1 else 0
+            if y == top + 1 and k > 0:
+                k = min(3, k + 1)
+            f.set(x, y, BONE[k])
+        # a deep eye socket with a ghost-green spark, the nose hole, the cheekbone, the teeth
+        f.set(fx1 - 1, fy0, SOCKET)
+        f.set(fx1 - 2, fy0, SOCKET)
+        f.set(fx1 - 1, fy0 + 1, GHOST)
+        f.set(fx1 - 2, fy0 + 1, SOCKET)
+        f.set(fx1, fy0 + 2, SOCKET)
+        f.set(fx1 - 2, fy0 + 2, BONE[1])
+        # grinning teeth, then the jaw below them
+        for i, x in enumerate(range(fx1 - 3, fx1 + 2)):
+            f.set(x, fy0 + 3, SOCKET if i % 2 else BONE[3])
+        for x in range(fx1 - 3, fx1 + 1):
+            f.set(x, fy0 + 4, BONE[1] if x < fx1 else BONE[2])
+        f.set(fx1 + 1, fy0 + 4, OUTLINE)
+        # the temple, shadowed, behind the eye
+        f.set(x0 + 2, fy0 + 1, BONE[0])
+    elif name in LYING:
+        # lying down the head is on the left: the skull
+        recolor(f, NC_TABLE)
+        pts = f.opaque()
+        if pts:
+            lx = min(x for x, _ in pts)
+            for x, y in pts:
+                if x <= lx + 5 and f.rgb(x, y) != OUTLINE:
+                    f.set(x, y, BONE[2] if x > lx + 1 else BONE[1])
+    f.outline_new(before)
+
+
 def build(out_id, base, paint):
     src = Image.open(os.path.join(SPR, f'player-{base}.png')).convert('RGBA')
     meta = json.load(open(os.path.join(SPR, f'player-{base}.json')))
@@ -365,6 +515,60 @@ def arrow():
     return a
 
 
+def censer():
+    """the Plague Doctor's censer: a brass ball of burning herbs swung on a short chain"""
+    a = Art()
+    for x in range(-2, 2):
+        a.dot(x, 0, hx('5a3a22'))
+        a.dot(x, 1, hx('3a2418'))
+    for x in range(2, 8):
+        a.dot(x, 0, hx('8a90a0') if x % 2 else hx('4a4e5a'))
+    d, m, l, L = hx('6a4a18'), hx('a07a30'), hx('d8b060'), hx('f0d890')
+    for y in range(-3, 4):
+        for x in range(8, 15):
+            if (x - 11) ** 2 + y * y <= 9.5:
+                a.dot(x, y, l if (x - 11) + y < -1 else m if (x - 11) + y < 2 else d)
+    # vents glowing with burning herbs, and the cap
+    for x, y in ((10, -1), (12, 1), (11, 2), (10, 1)):
+        a.dot(x, y, hx('9aff5a'))
+    a.dot(9, -2, L)
+    a.dot(8, 0, d)
+    a.dot(7, 0, d)
+    return a
+
+
+def bone_staff():
+    """the Necromancer's staff: a thin knotted bone, a small horned skull at the head"""
+    a = Art()
+    b0, b1, b2 = hx('6a6254'), hx('a89e86'), hx('d8d0b8')
+    for x in range(-8, 10):
+        a.dot(x, 0, b1 if x % 4 == 0 else b2)
+    # the skull, three wide
+    for y in range(-1, 2):
+        for x in range(10, 14):
+            a.dot(x, y, b2 if y < 1 else b1)
+    a.dot(12, 0, hx('120e14'))
+    a.dot(13, -1, hx('7dff9a'))
+    a.dot(13, 1, hx('120e14'))
+    # little curled horns
+    a.dot(10, -2, b1)
+    a.dot(9, -3, b0)
+    a.dot(10, 2, b1)
+    a.dot(9, 3, b0)
+    return a
+
+
+def bone_spear():
+    a = Art()
+    for x in range(-7, 4):
+        a.dot(x, 0, hx('d8d0b8') if x % 3 else hx('a89e86'))
+    for x, y, c in ((4, 0, 'f2eedc'), (5, 0, 'f2eedc'), (6, 0, 'ffffff'), (4, -1, 'a89e86'), (4, 1, 'a89e86'), (3, -1, 'd8d0b8'), (3, 1, 'd8d0b8')):
+        a.dot(x, y, hx(c))
+    a.dot(-7, -1, hx('7dff9a'))
+    a.dot(-7, 1, hx('4ac86a'))
+    return a
+
+
 def rotated(art, n, deg):
     """art turned `deg` clockwise into an n×n frame: 4×4 supersampled majority vote, then a dark outline"""
     import math
@@ -417,8 +621,13 @@ def weapon_sheet(out_id, art, n):
 if __name__ == '__main__':
     build('witch_hunter_coat', 'garb', witch_hunter)
     build('elven_leathers', 'hunter_leathers', elf_ranger)
+    build('plague_doctor', 'mire_leathers', plague_doctor)
+    build('necromancer_robes', 'white_cloak', necromancer)
     weapon_sheet('crossbow', crossbow(), 31)
     weapon_sheet('elven_bow', elven_bow(), 27)
     weapon_sheet('silver_bolt', silver_bolt(), 15)
     weapon_sheet('arrow', arrow(), 17)
+    weapon_sheet('censer', censer(), 31)
+    weapon_sheet('bone_staff', bone_staff(), 33)
+    weapon_sheet('bone_spear', bone_spear(), 17)
     print('ok')

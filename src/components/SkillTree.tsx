@@ -40,13 +40,17 @@ function layout(): Record<Branch, Placed[]> {
 }
 const PLACED = layout();
 
-export function SkillTree() {
+const NO_RANKS: Record<string, number> = {};
+
+/** one hero's tree */
+export function SkillTree({ charId }: { charId: string }) {
   const gold = useMeta((s) => s.gold);
-  const ranks = useMeta((s) => s.ranks);
-  const buy = useMeta((s) => s.buy);
+  const ranks = useMeta((s) => s.trees[charId] ?? NO_RANKS);
+  const buyFor = useMeta((s) => s.buy);
+  const buy = (id: string) => buyFor(charId, id);
   // start on the first node you can do something with
   const [sel, setSel] = useState<string>(() => {
-    const r = useMeta.getState().ranks;
+    const r = useMeta.getState().trees[charId] ?? NO_RANKS;
     return SHOP.find((d) => isUnlocked(d, r) && (r[d.id] ?? 0) < d.max)?.id ?? SHOP[0].id;
   });
   const mastered = allMastered(ranks);

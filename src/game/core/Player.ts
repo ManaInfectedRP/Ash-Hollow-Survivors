@@ -175,7 +175,7 @@ export class Player {
   private updateStillness(dt: number) {
     const g = this.g;
     const STILL_R = 40;
-    const GRASP_AFTER = 4;
+    const GRASP_AFTER = 10;
     if ((this.x - this.anchorX) ** 2 + (this.y - this.anchorY) ** 2 > STILL_R * STILL_R) {
       this.anchorX = this.x;
       this.anchorY = this.y;
@@ -204,9 +204,22 @@ export class Player {
 
   /** pending hands from the ground */
   private grasps: { x: number; y: number; t: number }[] = [];
+  /** tentacles out of the ground right now */
+  private tentacles: { img: Phaser.GameObjects.Image; t: number; phase: number }[] = [];
 
   private updateGrasps(dt: number) {
     const g = this.g;
+    for (let i = this.tentacles.length - 1; i >= 0; i--) {
+      const te = this.tentacles[i];
+      te.t += dt;
+      if (te.t < 0) continue;
+      const sy = te.t < 0.12 ? te.t / 0.12 : te.t < 0.55 ? 1 : Math.max(0, 1 - (te.t - 0.55) / 0.25);
+      te.img.setScale(1.2, 1.2 * sy).setRotation(Math.sin(te.t * 9 + te.phase) * 0.12);
+      if (te.t > 0.8) {
+        te.img.destroy();
+        this.tentacles.splice(i, 1);
+      }
+    }
     for (let i = this.grasps.length - 1; i >= 0; i--) {
       const gr = this.grasps[i];
       gr.t -= dt;
@@ -214,14 +227,15 @@ export class Player {
       this.grasps.splice(i, 1);
       if (this.dead || g.attract) continue;
       const { x: gx, y: gy } = gr;
+      // tentacles like the Unblinking Eye's: they shoot up, sway, and sink back into the ground
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + Math.random();
-        const hx = gx + Math.cos(a) * 9;
-        const hy = gy + Math.sin(a) * 6 + 6;
-        const img = g.add.image(hx, hy, 'eye-tendril').setOrigin(0.5, 1).setScale(0.9, 0).setDepth(DEPTH.PLAYER + 1);
-        g.tweens.add({ targets: img, scaleY: 0.9, duration: 90, yoyo: true, hold: 260, onComplete: () => img.destroy() });
+        const hx = gx + Math.cos(a) * 11;
+        const hy = gy + Math.sin(a) * 7 + 6;
+        const img = g.add.image(hx, hy, 'eye-tendril').setOrigin(0.5, 1).setScale(1.2, 0).setDepth(DEPTH.PLAYER + 1);
+        this.tentacles.push({ img, t: -k * 0.05, phase: Math.random() * 6 });
       }
-      g.fx.smoke.emitParticleAt(gx, gy + 6, 4);
+      g.fx.explosion(gx, gy + 6, 16, 'dark', true);
       sfx.bones();
       if ((this.x - gx) ** 2 + (this.y - gy) ** 2 < 22 * 22) {
         const minutes = g.director.t / 60;
@@ -367,8 +381,11 @@ export class Player {
     }
     const fw = s.frame.width;
     const fh = s.frame.height;
-    const lx = b.x + 0.5 - fw / 2;
-    const idx = (((Math.round(b.a / 5) % 72) + 72) % 72) | 0;
+    const lx = b.x + 0.5 - fw / 2 + (this.char.holdForward ?? 0);
+    // staves and bows keep their own angle, swaying a little with the rig's
+    const hold = this.char.holdAngle;
+    const a = hold === undefined ? b.a : hold + (b.a - 70) * 0.15;
+    const idx = (((Math.round(a / 5) % 72) + 72) % 72) | 0;
     this.weapon
       .setFrame(`r${idx}`)
       .setPosition(s.x + lx * this.facing, s.y - fh + b.y + 0.5)
@@ -378,6 +395,8 @@ export class Player {
   }
 
   destroy() {
+    for (const te of this.tentacles) te.img.destroy();
+    this.tentacles = [];
     this.sprite.destroy();
     this.weapon.destroy();
     this.shadow.destroy();

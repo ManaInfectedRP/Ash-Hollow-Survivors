@@ -26,6 +26,22 @@ import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
 
+/** the endless night offers to cash out every this many seconds of game time */
+const CHECKPOINT = 15 * 60;
+/** how many recent deaths are remembered */
+const MAX_CORPSES = 96;
+
+export interface Corpse {
+  x: number;
+  y: number;
+  /** enemy type index (its sheet, for a risen thrall) */
+  type: number;
+  /** game time of death */
+  t: number;
+  /** already raised or burst */
+  used: boolean;
+}
+
 export interface RunConfig {
   charId?: string;
   mode?: 'normal' | 'bloodbath';
@@ -87,6 +103,14 @@ export class GameScene extends Phaser.Scene {
   private bankedSoFar = 0;
   /** after continuing past the Ashen King: twice the spawn rate, twice the enemy damage */
   endless = false;
+  /** recent deaths, newest last: the Necromancer raises and bursts them */
+  readonly corpses: Corpse[] = [];
+  /** called for every horde enemy that dies (slot, position), before its slot is reused */
+  readonly killHooks = new Set<(i: number, x: number, y: number) => void>();
+  /** the Ashen King is down: the run is won even if you fall before the victory screen */
+  private won = false;
+  /** game time of the endless night's next checkpoint (cash out or go on) */
+  private nextCheckpoint = 0;
   /** a fresh id per run (the score of one run is saved once) */
   runId = '';
   private fpsAvg = 60;
@@ -112,6 +136,10 @@ export class GameScene extends Phaser.Scene {
     this.remainingAtEnd = -1;
     this.bankedSoFar = 0;
     this.endless = false;
+    this.won = false;
+    this.nextCheckpoint = 0;
+    this.corpses.length = 0;
+    this.killHooks.clear();
     this.runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.hudT = 0;
     this.biome = -1;
@@ -169,6 +197,8 @@ export class GameScene extends Phaser.Scene {
       }
       sfx.playMusic('hollow');
       this.banner(bloodbath ? 'Bloodbath – 5000 dead await' : 'Survive until the Ashen King falls');
+      // from here the hero's skill tree is at stake (a closed tab counts as a death too)
+      useMeta.getState().beginRun(char.id);
     }
     useGame.getState().set({
       screen: this.attract ? 'title' : 'playing',
@@ -188,7 +218,8 @@ export class GameScene extends Phaser.Scene {
     const onResume = () => this.setScreen('playing');
     const onPause = () => this.togglePause(true);
     const onQuit = () => {
-      this.bankGold(); // giving up keeps what you picked up
+      // giving up mid-run is a death; from the results screen everything is already settled
+      if (!this.over && !this.attract) this.forfeit();
       this.scene.restart({});
     };
     const onRetry = () => this.scene.restart({ ...this.cfg });
@@ -441,6 +472,9 @@ export class GameScene extends Phaser.Scene {
     const x = h.x[i];
     const y = h.y[i];
     this.kills++;
+    this.corpses.push({ x, y, type: h.type[i], t: this.clock, used: false });
+    if (this.corpses.length > MAX_CORPSES) this.corpses.splice(0, this.corpses.length - MAX_CORPSES);
+    for (const hook of this.killHooks) hook(i, x, y);
     this.fx.death(x, y);
     sfx.enemyDie();
     if (h.flags[i] & F_BEARER) {
@@ -494,10 +528,11 @@ export class GameScene extends Phaser.Scene {
       useGame.getState().set({ boss: null });
       sfx.playMusic('hollow');
     }
-    if (b.def.final && !this.player.dead) {
+    if (b.def.final && !this.player.dead && !this.endless) {
+      this.won = true;
       sfx.victory();
       this.banner('The Ashen King is ash');
-      this.time.delayedCall(2500, () => this.finish(true));
+      this.time.delayedCall(2500, () => this.finish('win'));
     }
   }
 
@@ -511,7 +546,9 @@ export class GameScene extends Phaser.Scene {
     this.remainingAtEnd = this.remainingNow();
     this.fx.explosion(this.player.x, this.player.y, 50, 'dark', false);
     sfx.playMusic(null);
-    this.time.delayedCall(1800, () => this.finish(false));
+    // the King fell first: the victory (already on its way) stands
+    if (this.won) return;
+    this.time.delayedCall(1800, () => this.finish('death'));
   }
 
   /** picked-up gold during the run (scaled by Greed) */
@@ -520,15 +557,27 @@ export class GameScene extends Phaser.Scene {
     sfx.coin();
   }
 
-  /** move the run's gold into the saved bank (once). Bloodbath pays half: it starts you strong. */
-  /** move the gold picked up since the last banking into the saved bank */
+  /** gold picked up since the last banking, as the bank would pay it */
+  private get unbanked() {
+    return Math.max(0, Math.floor((this.arsenal.gold - this.bankedSoFar) * this.diff.gold));
+  }
+
+  /** the run is safe (the King fell, or a checkpoint cashed out): bank its gold, keep the tree */
   private bankGold() {
     if (this.attract) return 0;
-    const fresh = this.arsenal.gold - this.bankedSoFar;
+    const earned = this.unbanked;
     this.bankedSoFar = this.arsenal.gold;
-    const earned = Math.max(0, Math.floor(fresh * this.diff.gold));
-    if (earned > 0) useMeta.getState().addGold(earned);
+    useMeta.getState().bank(earned);
     return earned;
+  }
+
+  /** the run is lost: its unbanked gold is gone, and so is the hero's skill tree */
+  private forfeit() {
+    if (this.attract) return { gold: 0, ranks: 0 };
+    const gold = this.unbanked;
+    this.bankedSoFar = this.arsenal.gold;
+    const ranks = useMeta.getState().lose(this.player.char.id);
+    return { gold, ranks };
   }
 
   /** enemy damage multiplier (the endless night doubles it) */
@@ -541,25 +590,35 @@ export class GameScene extends Phaser.Scene {
     return difficultyOf(this.cfg.mode === 'bloodbath' ? 'bloodbath' : this.cfg.difficulty);
   }
 
-  /** Continue past the Ashen King into the endless night. */
+  /** Continue past the Ashen King into the endless night (or on past one of its checkpoints). */
   private continueRun() {
     const st = useGame.getState();
     if (!this.over || !st.result?.canContinue) return;
+    const first = !this.endless;
     this.over = false;
     this.endless = true;
+    // the King's victory is spent: from here a death is a death again
+    this.won = false;
     this.remainingAtEnd = -1;
+    // the next chance to cash out: every 15 minutes of game time (30:00, 45:00, 60:00, ...)
+    this.nextCheckpoint = Math.max(CHECKPOINT * 2, (Math.floor(this.director.t / CHECKPOINT) + 1) * CHECKPOINT);
+    // the tree is at stake again until the next checkpoint
+    useMeta.getState().beginRun(this.player.char.id);
     st.set({ result: null, endless: true });
     this.setScreen('playing');
-    this.banner('The endless night: twice the dead, twice the bite');
+    this.banner(first ? 'The endless night: twice the dead, twice the bite' : 'Deeper into the night');
     sfx.roar();
     sfx.playMusic('hollow');
     this.fx.shake(0.5);
   }
 
-  private finish(victory: boolean) {
+  /** the run stops: the King fell ('win'), an endless checkpoint ('checkpoint') or you did ('death') */
+  private finish(kind: 'win' | 'checkpoint' | 'death') {
     if (this.over) return;
     this.over = true;
-    const earned = this.bankGold();
+    const victory = kind !== 'death';
+    const lost = victory ? { gold: 0, ranks: 0 } : this.forfeit();
+    const earned = victory ? this.bankGold() : 0;
     const damage: DamageRow[] = this.arsenal.weapons.map((w) => ({ id: w.def.id, name: w.def.name, icon: w.def.icon, dmg: this.stats.dmg[w.src], level: w.level, prestige: w.prestige }));
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
     damage.sort((a, b) => b.dmg - a.dmg);
@@ -577,7 +636,10 @@ export class GameScene extends Phaser.Scene {
         charId: this.player.char.id,
         damage,
         remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow(),
-        canContinue: victory && !this.endless,
+        canContinue: victory,
+        checkpoint: kind === 'checkpoint',
+        goldLost: lost.gold,
+        blessingsLost: lost.ranks,
         endless: this.endless,
         difficulty,
         horde: this.hordeMul,
@@ -626,6 +688,8 @@ export class GameScene extends Phaser.Scene {
       this.dmgNums.enabled = st.showDmg && !this.attract;
       this.dmgNums.update(dt);
       if (!this.attract && st.screen === 'playing' && !this.player.dead && (this.pendingLevels > 0 || this.pendingChests > 0)) this.openOffers();
+      // the endless night stops every 15 minutes to ask: bank it all, or go on
+      if (this.endless && !this.player.dead && st.screen === 'playing' && this.director.t >= this.nextCheckpoint) this.finish('checkpoint');
     } else if (this.over) this.fx.update(dtReal);
 
     const cam = this.cameras.main;

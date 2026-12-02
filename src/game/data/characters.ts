@@ -5,13 +5,25 @@ export interface CharacterDef {
   sheet: string;
   /** weapon-<id> sheet held on the player.bones rig */
   held: string;
+  /**
+   * staves and bows: held at this fixed angle (degrees, clockwise from pointing ahead) instead of the
+   * rig's sword angle, so they run from behind the back foot up past the front of the head
+   */
+  holdAngle?: number;
+  /** px the held weapon sits ahead of the hand, out from in front of the head (staves and bows) */
+  holdForward?: number;
   start: string;
   /** the only spells this hero can learn (8 of them, the starting spell first) */
   spells: string[];
   blurb: string;
-  bonus: Partial<Record<'maxHp' | 'might' | 'area' | 'speed' | 'magnet' | 'cooldown' | 'armor', number>>;
+  bonus: Partial<Record<'maxHp' | 'might' | 'area' | 'speed' | 'magnet' | 'cooldown' | 'armor' | 'duration', number>>;
   bonusText: string;
 }
+
+/** up and forward: the head of the staff in front of the face, the foot behind the back heel */
+const STAFF = -58;
+/** and held out a little, so the staff never covers the face */
+const AHEAD = 4;
 
 export const CHARACTERS: CharacterDef[] = [
   {
@@ -41,6 +53,8 @@ export const CHARACTERS: CharacterDef[] = [
     name: 'Frost Warden',
     sheet: 'player-frostbound_mantle',
     held: 'frost_spear',
+    holdAngle: STAFF,
+    holdForward: AHEAD,
     start: 'frost',
     spells: ['frost', 'aegis', 'venom', 'storm', 'chain', 'blades', 'axes', 'aura'],
     blurb: 'Walks the frozen mire. Every breath is a blizzard.',
@@ -85,6 +99,8 @@ export const CHARACTERS: CharacterDef[] = [
     name: 'Tempest Herald',
     sheet: 'player-whale_scale',
     held: 'cloudbreaker',
+    holdAngle: STAFF,
+    holdForward: AHEAD,
     start: 'chain',
     spells: ['chain', 'shock', 'storm', 'lance', 'frost', 'bolt', 'aura', 'vortex'],
     blurb: 'Sworn to the storm above the sea. Lightning leaps from hand to horde.',
@@ -118,11 +134,40 @@ export const CHARACTERS: CharacterDef[] = [
     name: 'Elf Ranger',
     sheet: 'player-elven_leathers',
     held: 'elven_bow',
+    // the same line as a staff, turned half round so the string faces her
+    holdAngle: STAFF + 180,
+    // at arm's length, clear of her body
+    holdForward: AHEAD + 2,
     start: 'arrows',
     spells: ['arrows', 'rain', 'thorns', 'gale', 'venom', 'frost', 'storm', 'blades'],
     blurb: 'Last archer of the silver wood. Her arrows never miss.',
     bonus: { speed: 0.08, magnet: 0.2 },
     bonusText: '+8% speed, +20% pickup range',
+  },
+  {
+    id: 'plague',
+    name: 'Plague Doctor',
+    sheet: 'player-plague_doctor',
+    held: 'censer',
+    start: 'miasma',
+    spells: ['miasma', 'contagion', 'blight', 'rats', 'venom', 'frost', 'aura', 'holywater'],
+    blurb: 'Came back from the trenches with a mask, a censer and a cure worse than the sickness.',
+    bonus: { duration: 0.15, area: 0.1 },
+    bonusText: '+15% duration, +10% area',
+  },
+  {
+    id: 'necro',
+    name: 'Necromancer',
+    sheet: 'player-necromancer_robes',
+    held: 'bone_staff',
+    holdAngle: STAFF,
+    holdForward: AHEAD,
+    start: 'bonespear',
+    spells: ['bonespear', 'raise', 'skulls', 'burst', 'bonestorm', 'storm', 'sigil', 'ember'],
+    blurb: 'Death is a door he walks through both ways. The horde only adds to his.',
+    // he fights from the middle of the horde with his thralls: built to take the blows
+    bonus: { maxHp: 40, armor: 1, might: 0.05 },
+    bonusText: '+40 max HP, +1 armor, +5% might',
   },
 ];
 

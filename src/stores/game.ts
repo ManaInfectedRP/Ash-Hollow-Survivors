@@ -63,10 +63,15 @@ export interface RunResult {
   damage: DamageRow[];
   /** enemies (bosses included) still alive when you fell / when the run was won */
   remaining: number;
-  /** the Ashen King fell and this run can go on into the endless night */
+  /** the Ashen King fell (or a checkpoint came) and this run can go on into the endless night */
   canContinue: boolean;
   /** the run ended during the endless night */
   endless: boolean;
+  /** an endless-night checkpoint (not an end): cash out, or go on */
+  checkpoint: boolean;
+  /** on a death: the gold that wasn't banked, and the skill-tree ranks that burned */
+  goldLost: number;
+  blessingsLost: number;
   charId: string;
   difficulty: Difficulty;
   /** horde size multiplier (1-3) */

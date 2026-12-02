@@ -8,7 +8,7 @@ import { Icon, fmtNum } from './common';
 import { Shop } from './Shop';
 import { Settings } from './Settings';
 import { Leaderboard } from './Leaderboard';
-import { CHAR_PRICES, useMeta } from '../game/meta';
+import { CHAR_PRICES, treeRanks, useMeta } from '../game/meta';
 import { DIFFICULTIES, difficultyOf, type Difficulty } from '../game/difficulty';
 import { TOP10_OPEN } from '../game/leaderboard';
 
@@ -71,6 +71,8 @@ export function Title() {
   });
   // the page to return to when the Store closes (it can be opened from the hero step)
   const [storeBack, setStoreBack] = useState<TitleView>('main');
+  // the hero the Store opens on (from the hero step), or the hero list
+  const [storeHero, setStoreHero] = useState<string | null>(null);
   // open on the page that holds the remembered hero
   const [page, setPage] = useState(() => Math.max(0, Math.floor(CHARACTERS.findIndex((c) => c.id === sel) / PER_PAGE)));
   const pages = Math.ceil(CHARACTERS.length / PER_PAGE);
@@ -79,6 +81,7 @@ export function Title() {
   const [exitNote, setExitNote] = useState(false);
   const gold = useMeta((s) => s.gold);
   const owned = useMeta((s) => s.chars);
+  const trees = useMeta((s) => s.trees);
 
   const go = (v: TitleView, forward = true) => {
     sfx.resume();
@@ -102,7 +105,7 @@ export function Title() {
 
   if (screen !== 'title') return null;
 
-  if (view === 'store') return <Shop onClose={back} />;
+  if (view === 'store') return <Shop onClose={back} hero={storeHero} />;
   if (view === 'settings') return <Settings onClose={back} />;
   if (view === 'top10' && TOP10_OPEN) return <Leaderboard onClose={back} />;
 
@@ -144,7 +147,7 @@ export function Title() {
             <button className="btn primary menu-btn" autoFocus onClick={() => go('hero')}>
               Play
             </button>
-            <button className="btn gold menu-btn" onClick={() => (setStoreBack('main'), go('store'))}>
+            <button className="btn gold menu-btn" onClick={() => (setStoreBack('main'), setStoreHero(null), go('store'))}>
               Store <span className="menu-aside"><span className="coin" /> {fmtNum(gold)}</span>
             </button>
             <button className="btn menu-btn" disabled={!TOP10_OPEN} onClick={() => go('top10')} title={TOP10_OPEN ? '' : 'The Top 10 opens at release'}>
@@ -233,6 +236,11 @@ export function Title() {
                 <p className="starts">
                   <Icon id={startWeapon.icon} size={24} /> Starts with <b>{startWeapon.name}</b> · {char.bonusText}
                 </p>
+                {!locked && (
+                  <p className="starts blessings">
+                    {treeRanks(trees[char.id]) ? `${treeRanks(trees[char.id])} blessings – lost if ${char.name} dies` : 'No blessings yet – buy them in the skill tree'}
+                  </p>
+                )}
               </div>
             </div>
             <div className="actions">
@@ -240,13 +248,18 @@ export function Title() {
                 Back
               </button>
               {locked ? (
-                <button className="btn gold" onClick={() => (setStoreBack('hero'), go('store'))} title="Heroes are bought in the Store">
+                <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), go('store'))} title="Heroes are unlocked in the Store">
                   🔒 Locked · <span className="coin" /> {fmtNum(price)} in the Store
                 </button>
               ) : (
-                <button className="btn primary" onClick={() => go('difficulty')}>
-                  Next
-                </button>
+                <>
+                  <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), go('store'))} title={`Open ${char.name}'s skill tree`}>
+                    Skill tree
+                  </button>
+                  <button className="btn primary" onClick={() => go('difficulty')}>
+                    Next
+                  </button>
+                </>
               )}
             </div>
           </>

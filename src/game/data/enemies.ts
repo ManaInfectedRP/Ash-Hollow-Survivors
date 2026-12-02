@@ -38,7 +38,7 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'monk', key: 'monk', hp: 90, speed: 56, dmg: 12, xp: 6, r: 9, hh: 15, heavy: 0.4 },
   { id: 'faceless', key: 'faceless', hp: 150, speed: 46, dmg: 14, xp: 8, r: 9, hh: 17, heavy: 0.5 },
   { id: 'carrier', key: 'carrier', hp: 220, speed: 27, dmg: 16, xp: 10, r: 12, hh: 14, heavy: 0.8 },
-  // never in a wave: every 1000th spawned enemy becomes one (Horde.spawn); its hp is multiplied there
+  // never in a wave: every 10,000th spawned enemy becomes one (Horde.spawn); its hp is multiplied there
   { id: 'bearer', key: 'bearer', hp: 20, speed: 42, dmg: 6, xp: 3, r: 7, hh: 12 },
 ];
 

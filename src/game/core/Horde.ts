@@ -24,14 +24,15 @@ export const F_ELITE = 1;
 export const F_STRAIGHT = 2;
 /** the Gilded Wanderer: flees, never hurts, drops a fortune */
 export const F_GILDED = 4;
-/** Ember Bearer: every 1000th spawned enemy glows and carries an Ember Shard */
+/** Ember Bearer: every 10,000th spawned enemy glows and carries an Ember Shard */
 export const F_BEARER = 8;
-export const BEARER_EVERY = 1000;
+export const BEARER_EVERY = 10000;
 const MAX_BEARERS = 3;
 
 const TINT_ELITE = 0xffcf6a;
 const TINT_FROST = 0x8fd0ff;
 const TINT_ROOT = 0x9ab070;
+const TINT_PLAGUE = 0xb8e070;
 const TINT_HIT = 0xff7070;
 
 interface TypeRt {
@@ -60,6 +61,8 @@ export class Horde {
   readonly freeze = new Float32Array(MAX_ENEMIES);
   /** the hold is roots / an iron trap rather than ice (only changes the tint) */
   readonly rooted = new Uint8Array(MAX_ENEMIES);
+  /** seconds of the Plague Doctor's contagion left (0 = healthy; only changes the tint here) */
+  readonly infect = new Float32Array(MAX_ENEMIES);
   readonly anim = new Float32Array(MAX_ENEMIES);
   readonly timer = new Float32Array(MAX_ENEMIES);
   /** game time until which orbiting blades / aura can't hit this enemy again */
@@ -109,6 +112,8 @@ export class Horde {
   }
 
   private readonly bearerType = enemyIndex('bearer');
+  /** spawn count at which the next Ember Bearer is due (the first plain enemy from then on becomes one) */
+  private bearerDue = BEARER_EVERY;
   /** enemies spawned this run (every BEARER_EVERY-th becomes an Ember Bearer) */
   spawned = 0;
   /** Ember Bearers alive */
@@ -123,8 +128,10 @@ export class Horde {
     const i = this.freeList[--this.freeTop];
     this.spawned++;
     // an Ember Bearer takes the place of a plain enemy, with its own (burning) sheet
-    const bearer = this.spawned % BEARER_EVERY === 0 && !this.g.attract && !(flags & ~F_STRAIGHT) && this.bearers < MAX_BEARERS;
+    // due, rather than exactly the 10,000th: an elite or a boss's minion there doesn't skip a whole round
+    const bearer = this.spawned >= this.bearerDue && !this.g.attract && !(flags & ~F_STRAIGHT) && this.bearers < MAX_BEARERS;
     if (bearer) {
+      this.bearerDue = this.spawned + BEARER_EVERY;
       t = this.bearerType;
       flags = F_BEARER;
     }
@@ -137,7 +144,7 @@ export class Horde {
     this.hp[i] = this.maxHp[i] = d.hp * hpMul * (elite ? 25 : 1);
     this.r[i] = d.r * (elite ? 1.2 : 1);
     this.dmgMul[i] = (elite ? 1.5 : 1) * speedMul;
-    this.flash[i] = this.freeze[i] = this.rooted[i] = 0;
+    this.flash[i] = this.freeze[i] = this.rooted[i] = this.infect[i] = 0;
     this.anim[i] = Math.random() * 4;
     this.timer[i] = 2 + Math.random() * 3;
     this.orbitT[i] = 0;
@@ -583,7 +590,7 @@ export class Horde {
         fr = rt.walk[(anim[i] | 0) & 3];
       }
       if (bob.frame !== fr) bob.frame = fr;
-      const tint = frozen ? (this.rooted[i] ? TINT_ROOT : TINT_FROST) : flash[i] > 0 ? TINT_HIT : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : 0xffffff;
+      const tint = frozen ? (this.rooted[i] ? TINT_ROOT : TINT_FROST) : flash[i] > 0 ? TINT_HIT : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : this.infect[i] > 0 ? TINT_PLAGUE : 0xffffff;
       if (tintNow[i] !== tint) {
         bob.tint = tint;
         tintNow[i] = tint;

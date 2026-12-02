@@ -424,6 +424,141 @@ const DRAW: Record<string, (c: C) => void> = {
     ring(c, 8, 12, 2.4, '#9ad0ff', Math.PI * 0.1, Math.PI * 1.4);
     line(c, 9, 14, 13, 14, '#9ad0ff');
   },
+  // ---- Plague Doctor
+  // a rolling cloud of sickly green smoke
+  miasma(c) {
+    disc(c, 5, 10, 3.6, '#3a5a1a');
+    disc(c, 11, 10, 3.8, '#3a5a1a');
+    disc(c, 8, 6.5, 4.2, '#4a7a22');
+    disc(c, 5, 9.5, 2.6, '#6a9a30');
+    disc(c, 11, 9.5, 2.8, '#6a9a30');
+    disc(c, 8, 6, 3, '#8aba40');
+    disc(c, 7, 5, 1.4, '#c8f080');
+    line(c, 2, 13, 14, 13, '#3a5a1a');
+    px(c, 3, 3, '#8aba40');
+    px(c, 13, 3, '#6a9a30');
+    px(c, 14, 6, '#8aba40');
+  },
+  // a spiked plague cell, and a speck leaping off to the next victim
+  contagion(c) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      line(c, 7 + Math.cos(a) * 3, 9 + Math.sin(a) * 3, 7 + Math.cos(a) * 5.4, 9 + Math.sin(a) * 5.4, '#4a7a22');
+      px(c, 7 + Math.cos(a) * 5.6, 9 + Math.sin(a) * 5.6, '#b8f070');
+    }
+    disc(c, 7.5, 9.5, 3.6, '#4a7a22');
+    disc(c, 7.5, 9.5, 2.6, '#7ab03a');
+    px(c, 6, 8, '#d8ff9a');
+    px(c, 8, 10, '#2a4a12');
+    disc(c, 13, 3, 1.8, '#7ab03a');
+    px(c, 12, 2, '#d8ff9a');
+    px(c, 11, 5, '#b8f070');
+  },
+  // a flask of bubbling green blight
+  blight(c) {
+    disc(c, 8, 10, 4.6, '#2a4a12');
+    disc(c, 8, 10.4, 3.8, '#5aa830');
+    disc(c, 7, 9, 1.6, '#c8f080');
+    for (let y = 2; y <= 5; y++) line(c, 7, y, 9, y, '#d8e8c8');
+    line(c, 6, 1, 10, 1, '#7a4a20');
+    line(c, 7, 2, 9, 2, '#9a6228');
+    px(c, 9, 12, '#b8f070');
+    px(c, 6, 12, '#b8f070');
+    px(c, 10, 9, '#d8ff9a');
+    px(c, 3, 4, '#8aba40');
+    px(c, 13, 5, '#b8f070');
+    px(c, 12, 2, '#8aba40');
+  },
+  // a plague rat on the run
+  rats(c) {
+    disc(c, 8, 9.5, 3.8, '#3a2e2c');
+    disc(c, 8.5, 9, 3, '#5e4c46');
+    disc(c, 11.5, 8.5, 2.4, '#5e4c46');
+    px(c, 14, 9, '#c88a8a');
+    px(c, 13, 9, '#5e4c46');
+    px(c, 12, 7, '#ff3a30');
+    disc(c, 10.5, 5.6, 1.2, '#c88a8a');
+    line(c, 4, 10, 1, 8, '#c88a8a');
+    px(c, 1, 7, '#c88a8a');
+    px(c, 6, 13, '#3a2e2c');
+    px(c, 10, 13, '#3a2e2c');
+    px(c, 8, 7, '#7a6660');
+  },
+  // ---- Necromancer
+  // a spear of bone, a ghost-green fletch
+  bonespear(c) {
+    line(c, 2, 14, 11, 5, '#a89e86');
+    line(c, 3, 14, 12, 5, '#d8d0b8');
+    line(c, 11, 3, 14, 1, '#f2eedc');
+    line(c, 12, 5, 14, 2, '#d8d0b8');
+    px(c, 11, 4, '#f2eedc');
+    px(c, 15, 0, '#ffffff');
+    px(c, 1, 13, '#7dff9a');
+    px(c, 2, 15, '#4ac86a');
+    px(c, 6, 10, '#a89e86');
+    px(c, 9, 7, '#a89e86');
+  },
+  // a skeletal hand clawing up out of a grave, a green glow behind
+  raise(c) {
+    disc(c, 8, 8, 6, '#1a4a2a');
+    disc(c, 8, 8, 4.2, '#2a7a44');
+    disc(c, 8, 15.5, 6.5, '#4a3a2a');
+    disc(c, 8, 15.8, 5.5, '#6a5236');
+    line(c, 7, 13, 7, 8, '#d8d0b8');
+    line(c, 8, 13, 8, 8, '#a89e86');
+    line(c, 5, 8, 5, 4, '#e8e0c8');
+    line(c, 7, 7, 7, 2, '#e8e0c8');
+    line(c, 9, 7, 9, 3, '#e8e0c8');
+    line(c, 11, 8, 11, 5, '#e8e0c8');
+    line(c, 5, 8, 11, 8, '#d8d0b8');
+    px(c, 3, 9, '#d8d0b8');
+    px(c, 4, 9, '#d8d0b8');
+    px(c, 2, 3, '#7dff9a');
+    px(c, 13, 3, '#7dff9a');
+  },
+  // a corpse bursting: dark green blast, flying bones
+  burst(c) {
+    disc(c, 8, 9, 5.6, '#1e3a1a');
+    disc(c, 8, 9, 4.2, '#3a7a2a');
+    disc(c, 8, 9, 2.6, '#8aff8a');
+    disc(c, 8, 9, 1.2, '#e8ffe0');
+    line(c, 1, 3, 3, 5, '#e8e0c8');
+    px(c, 1, 2, '#e8e0c8');
+    px(c, 0, 3, '#e8e0c8');
+    line(c, 13, 2, 15, 4, '#d8d0b8');
+    line(c, 13, 14, 15, 12, '#e8e0c8');
+    px(c, 2, 13, '#d8d0b8');
+    px(c, 3, 14, '#d8d0b8');
+    px(c, 8, 1, '#8aff8a');
+  },
+  // two skulls wheeling round, one diving with a green trail
+  skulls(c) {
+    const skull = (x: number, y: number) => {
+      disc(c, x, y, 2.9, '#e8e0c8');
+      px(c, x - 1.5, y - 0.5, '#120e14');
+      px(c, x + 0.5, y - 0.5, '#7dff9a');
+      px(c, x - 0.5, y + 1.5, '#a89e86');
+      px(c, x + 0.5, y + 2, '#120e14');
+    };
+    ring(c, 8, 8, 6.4, '#3a7a4a', Math.PI * 0.9, Math.PI * 1.9, 2);
+    line(c, 6, 9, 10, 12, '#4ac86a');
+    line(c, 7, 9, 11, 12, '#8affb0');
+    skull(4.5, 5);
+    skull(12, 12);
+  },
+  // a whirlwind of bone shards around a ghost-green eye
+  bonestorm(c) {
+    for (let i = 0; i < 26; i++) {
+      const a = i * 0.55;
+      const r = 1.6 + i * 0.24;
+      px(c, 8 + Math.cos(a) * r, 8 + Math.sin(a) * r * 0.8, i % 3 === 0 ? '#a89e86' : '#e8e0c8');
+    }
+    line(c, 1, 3, 3, 2, '#d8d0b8');
+    line(c, 12, 14, 14, 13, '#d8d0b8');
+    line(c, 13, 3, 14, 5, '#a89e86');
+    disc(c, 8, 8, 1.6, '#4ac86a');
+    px(c, 8, 8, '#c8ffd8');
+  },
 };
 
 const cache = new Map<string, string>();
