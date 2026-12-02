@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CELL, DEPTH } from '../constants';
-import { ENEMIES, type EnemyDef } from '../data/enemies';
+import { ENEMIES, enemyIndex, type EnemyDef } from '../data/enemies';
 import type { GameScene } from '../scenes/GameScene';
 import { DIR_GOAL, FDX, FDY } from './FlowField';
 
@@ -28,7 +28,6 @@ export const F_GILDED = 4;
 export const F_BEARER = 8;
 export const BEARER_EVERY = 1000;
 const MAX_BEARERS = 3;
-const TINT_BEARER = 0xffa060;
 
 const TINT_ELITE = 0xffcf6a;
 const TINT_FROST = 0x8fd0ff;
@@ -109,6 +108,7 @@ export class Horde {
     });
   }
 
+  private readonly bearerType = enemyIndex('bearer');
   /** enemies spawned this run (every BEARER_EVERY-th becomes an Ember Bearer) */
   spawned = 0;
   /** Ember Bearers alive */
@@ -121,6 +121,13 @@ export class Horde {
   spawn(t: number, x: number, y: number, hpMul: number, flags = 0, speedMul = 1): number {
     if (this.freeTop === 0) return -1;
     const i = this.freeList[--this.freeTop];
+    this.spawned++;
+    // an Ember Bearer takes the place of a plain enemy, with its own (burning) sheet
+    const bearer = this.spawned % BEARER_EVERY === 0 && !this.g.attract && !(flags & ~F_STRAIGHT) && this.bearers < MAX_BEARERS;
+    if (bearer) {
+      t = this.bearerType;
+      flags = F_BEARER;
+    }
     const rt = this.types[t];
     const d = rt.def;
     const elite = flags & F_ELITE;
@@ -153,9 +160,7 @@ export class Horde {
     this.active[this.count++] = i;
     this.alive++;
     if (flags & F_STRAIGHT) this.timer[i] = 12;
-    this.spawned++;
-    if (this.spawned % BEARER_EVERY === 0 && !this.g.attract && !(flags & ~F_STRAIGHT) && this.bearers < MAX_BEARERS) {
-      this.flags[i] = (flags & ~F_STRAIGHT) | F_BEARER;
+    if (bearer) {
       this.hp[i] = this.maxHp[i] = this.hp[i] * 8;
       this.bearers++;
       this.g.incursions.trackBearer(i);
@@ -578,7 +583,7 @@ export class Horde {
         fr = rt.walk[(anim[i] | 0) & 3];
       }
       if (bob.frame !== fr) bob.frame = fr;
-      const tint = frozen ? (this.rooted[i] ? TINT_ROOT : TINT_FROST) : flash[i] > 0 ? TINT_HIT : fl & F_BEARER ? TINT_BEARER : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : 0xffffff;
+      const tint = frozen ? (this.rooted[i] ? TINT_ROOT : TINT_FROST) : flash[i] > 0 ? TINT_HIT : fl & (F_ELITE | F_GILDED) ? TINT_ELITE : 0xffffff;
       if (tintNow[i] !== tint) {
         bob.tint = tint;
         tintNow[i] = tint;
