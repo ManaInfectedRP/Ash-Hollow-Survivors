@@ -1,6 +1,10 @@
 import { create } from 'zustand';
+import type { Difficulty } from '../game/difficulty';
 
 export type Screen = 'title' | 'playing' | 'levelup' | 'paused' | 'over';
+
+/** the title screen's pages: the main menu, the three Play steps, and the side pages */
+export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'top10' | 'settings';
 
 export interface Offer {
   kind: 'weapon' | 'passive' | 'heal' | 'gold' | 'prestige';
@@ -63,10 +67,20 @@ export interface RunResult {
   canContinue: boolean;
   /** the run ended during the endless night */
   endless: boolean;
+  charId: string;
+  difficulty: Difficulty;
+  /** horde size multiplier (1-3) */
+  horde: number;
+  /** the spell that dealt the most damage (weapon id) */
+  bestSkill: string | null;
+  score: number;
+  /** one id per run: its score is saved once */
+  runId: string;
 }
 
 interface GameState {
   screen: Screen;
+  titleView: TitleView;
   hud: Hud;
   weapons: Slot[];
   passives: Slot[];
@@ -91,6 +105,7 @@ interface GameState {
 
 export const useGame = create<GameState>((set) => ({
   screen: 'title',
+  titleView: 'main',
   hud: { hp: 100, maxHp: 100, xp: 0, xpNext: 1, level: 1, time: 0, kills: 0, enemies: 0, fps: 60, gold: 0, fieldMs: 0, momentum: 0 },
   weapons: [],
   passives: [],

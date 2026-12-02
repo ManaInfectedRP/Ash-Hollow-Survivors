@@ -85,7 +85,7 @@ export class Director {
     const f = (this.t % 60) / 60;
     const overtime = this.t > RUN_SECONDS ? 1 + (this.t - RUN_SECONDS) / 40 : 1;
     this.target = Math.min(MAX_ENEMIES - 600, (w.target + (nw.target - w.target) * f) * (g.attract ? 0.3 : g.hordeMul * (g.bloodMoon ? 1.3 : 1) * (g.endless ? 2 : 1)));
-    this.hpMul = (w.hp + (nw.hp - w.hp) * f) * overtime;
+    this.hpMul = (w.hp + (nw.hp - w.hp) * f) * overtime * (g.attract ? 1 : g.diff.hp);
 
     // ---- keep the horde topped up
     const deficit = this.target - h.alive;

@@ -1,0 +1,19 @@
+{
+  "name": "ash-hollow-survivors-scores",
+  "private": true,
+  "type": "module",
+  "description": "Top 10 API (Cloudflare Worker) in front of the Neon Postgres database",
+  "scripts": {
+    "setup": "node --env-file=.env.local setup.mjs",
+    "dev": "node --env-file=.env.local dev.mjs",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9",
+    "wrangler": "^4.0.0"
+  }
+}

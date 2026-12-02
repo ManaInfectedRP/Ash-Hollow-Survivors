@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { sfx } from './game/systems/Sfx';
 import './index.css';
+import './menus.css';
 import { installZoomGuard } from './zoomGuard';
 import { installFakeLandscape } from './fakeLandscape';
 

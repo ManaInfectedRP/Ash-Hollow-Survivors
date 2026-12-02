@@ -26,14 +26,33 @@ npm run typecheck
 | Pause | Esc / P | ❚❚ |
 | Flow-field overlay | F | ⇶ |
 
-The title screen has:
+The main menu has:
 
-- **Heroes**: four per page, with arrows to the next four. Locked heroes are greyed out with their price.
-- **Horde size**: Horde, Legion or Apocalypse, about 5k, 10k or 15k+ enemies at once from minute 6 (hard cap 50,000).
-- **Begin the Night**: a normal run.
-- **Bloodbath**: starts at minute 6 with five spells, so you're in the full horde within a second. It's the performance stress test, and pays half gold.
-- **Shop**: spend banked gold.
-- **Toggles**: sound, music, floating damage numbers and **Auto-pick upgrades** (also in the pause menu). With auto-pick on, level-ups take the first card without stopping the game, chests open themselves, and a small note under the timer says what you got. It skips Prestige cards when there's any other choice, so a maxed spell is never reset for you.
+- **Play**: three steps, each with Back (or Esc):
+  1. **Hero**: four per page, with arrows to the next four. Locked heroes are greyed out with their price and a shortcut to the Store.
+  2. **Difficulty**: *Easy* (enemy health ×0.7, damage taken ×0.6, gold ×0.75, score ×0.5), *Normal*, *Hard* (health ×1.5, damage ×1.5, gold ×1.5, score ×2) or *Bloodbath*: start at minute 6 with five spells, in the full horde within a second (the performance stress test; gold and score ×0.5).
+  3. **Horde size**: Horde, Legion or Apocalypse, about 5k, 10k or 15k+ enemies at once from minute 6 (hard cap 50,000). Then **Begin the Night**.
+- **Store**: spend banked gold on the Bonfire skill tree and new heroes.
+- **Top 10** (🔒 locked until release, see below): the ten best runs in the world (name, hero, enemies slain, best skill, mode, score), and a tab with this device's own ten best.
+- **Settings**: sound effects and music (on/off and volume), floating damage numbers and **Auto-pick upgrades** (also in the pause menu). With auto-pick on, level-ups take the first card without stopping the game, chests open themselves, and a small note under the timer says what you got. It skips Prestige cards when there's any other choice, so a maxed spell is never reset for you.
+- **Exit**: closes the game where the browser allows it (most only let a page close a tab a script opened; then it says so).
+
+### Score and the Top 10
+
+**Locked until release.** While the game lives on GitHub Pages the Top 10 entry is greyed out, the results
+screen shows the score without a name field, and the game makes no API calls. It opens when the build has
+`VITE_TOP10=on`: set the repository variables **TOP10** = `on` and **SCORES_API** = the Worker's URL (or put
+both in `.env.development.local` to try it with `npm run dev`). Everything below describes it once open.
+
+A run scores **1 per enemy slain + 5 per second survived + 10,000 for the Ashen King**, times the difficulty's
+score multiplier. The results screen shows the score and asks for a name (remembered for next time). Saving puts
+the run on this device's list and sends it to the online board; you're told your world rank and whether you made
+the Top 10. Saved while offline, it waits and is sent the next time the game is online. Each run is saved once.
+
+The online board is a small API in [`server/`](server/) (a Cloudflare Worker in front of a Postgres database on
+Neon) that keeps the database password off the web page; see [server/README.md](server/README.md) to set it up.
+The game finds it through `VITE_SCORES_API` (`.env.development.local` for `npm run dev`, the `SCORES_API` Actions variable
+for the GitHub Pages build).
 
 **On phones the game is always landscape.** As in the other Ash & Hollow games, a phone held upright
 gets the whole app turned 90° with CSS (`src/fakeLandscape.ts`), because iOS won't let web pages lock

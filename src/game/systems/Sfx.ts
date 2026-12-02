@@ -45,13 +45,20 @@ class Sfx {
   private gemLast = 0;
   muted = false;
   musicOn = true;
-  musicVolume = 0.42;
+  /** settings sliders, 0..1 */
+  sfxLevel = 1;
+  musicLevel = 1;
+  private get musicVolume() {
+    return 0.42 * this.musicLevel;
+  }
 
   constructor() {
     try {
       const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
       this.muted = !!s.muted;
       this.musicOn = s.musicOn ?? true;
+      this.sfxLevel = typeof s.sfxLevel === 'number' ? s.sfxLevel : 1;
+      this.musicLevel = typeof s.musicLevel === 'number' ? s.musicLevel : 1;
     } catch {
       /* defaults */
     }
@@ -59,7 +66,7 @@ class Sfx {
 
   private saveSettings() {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ muted: this.muted, musicOn: this.musicOn }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ muted: this.muted, musicOn: this.musicOn, sfxLevel: this.sfxLevel, musicLevel: this.musicLevel }));
     } catch {
       /* ignore */
     }
@@ -77,6 +84,18 @@ class Sfx {
     else this.stopAllMusic();
   }
 
+  setSfxLevel(v: number) {
+    this.sfxLevel = Math.max(0, Math.min(1, v));
+    if (this.ctx) this.master.gain.value = 0.5 * this.sfxLevel;
+    this.saveSettings();
+  }
+
+  setMusicLevel(v: number) {
+    this.musicLevel = Math.max(0, Math.min(1, v));
+    if (this.currentTrack) this.fade(this.track(this.currentTrack), this.musicVolume * (this.currentTrack === 'boss' ? 1 : 0.8), 120);
+    this.saveSettings();
+  }
+
   /** Must be called from a user gesture (browsers block audio before that). */
   resume() {
     if (!this.ctx) {
@@ -84,7 +103,7 @@ class Sfx {
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
+      this.master.gain.value = 0.5 * this.sfxLevel;
       // a gentle limiter: dozens of booms at once must not clip
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14;

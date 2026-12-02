@@ -29,6 +29,11 @@ jobs:
       - run: npm ci
       # typecheck + vite build into dist/ (relative base, so it works under /Ash-Hollow-Survivors/)
       - run: npm run build
+        env:
+          # The Top 10 stays locked until release. To open it, set two repository variables under
+          # Settings → Secrets and variables → Actions → Variables: TOP10 = on, and SCORES_API = the Worker's URL (server/).
+          VITE_TOP10: ${{ vars.TOP10 }}
+          VITE_SCORES_API: ${{ vars.SCORES_API }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

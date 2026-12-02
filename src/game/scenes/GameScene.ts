@@ -24,12 +24,15 @@ import { Arsenal } from '../weapons/arsenal';
 import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
+import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
 
 export interface RunConfig {
   charId?: string;
   mode?: 'normal' | 'bloodbath';
   /** horde size multiplier on every wave target (1 = 5k at minute 6, 2 = 10k, 3 = 15k) */
   horde?: number;
+  /** enemy health / damage, gold and score multipliers (bloodbath mode is its own difficulty) */
+  difficulty?: Difficulty;
 }
 
 class DamageStats {
@@ -84,6 +87,8 @@ export class GameScene extends Phaser.Scene {
   private bankedSoFar = 0;
   /** after continuing past the Ashen King: twice the spawn rate, twice the enemy damage */
   endless = false;
+  /** a fresh id per run (the score of one run is saved once) */
+  runId = '';
   private fpsAvg = 60;
 
   constructor() {
@@ -107,6 +112,7 @@ export class GameScene extends Phaser.Scene {
     this.remainingAtEnd = -1;
     this.bankedSoFar = 0;
     this.endless = false;
+    this.runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.hudT = 0;
     this.biome = -1;
     this.biomeNext = -1;
@@ -187,7 +193,7 @@ export class GameScene extends Phaser.Scene {
     };
     const onRetry = () => this.scene.restart({ ...this.cfg });
     const onContinue = () => this.continueRun();
-    const onStart = (charId: string, mode: RunConfig['mode'], horde?: number) => this.scene.restart({ charId, mode, horde });
+    const onStart = (charId: string, mode: RunConfig['mode'], horde?: number, difficulty?: Difficulty) => this.scene.restart({ charId, mode, horde, difficulty });
     const onFlow = () => this.toggleFlow();
     // debug / testing: open an event on demand
     const onIncursion = (kind: IncursionKind) => !this.attract && this.incursions.start(kind);
@@ -469,7 +475,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   spawnBoss(def: BossDef, x: number, y: number) {
-    const hpMul = this.cfg.mode === 'bloodbath' ? 1.3 : 1;
+    const hpMul = (this.cfg.mode === 'bloodbath' ? 1.3 : 1) * this.diff.hp;
     const b = def.kind === 'eye' ? new WatcherBoss(this, def, x, y, hpMul) : new Boss(this, def, x, y, hpMul);
     this.bosses.push(b);
     this.banner(def.name);
@@ -516,14 +522,19 @@ export class GameScene extends Phaser.Scene {
     if (this.attract) return 0;
     const fresh = this.arsenal.gold - this.bankedSoFar;
     this.bankedSoFar = this.arsenal.gold;
-    const earned = Math.max(0, Math.floor(fresh * (this.cfg.mode === 'bloodbath' ? 0.5 : 1)));
+    const earned = Math.max(0, Math.floor(fresh * this.diff.gold));
     if (earned > 0) useMeta.getState().addGold(earned);
     return earned;
   }
 
   /** enemy damage multiplier (the endless night doubles it) */
   get enemyDmgMul() {
-    return this.endless ? 2 : 1;
+    return (this.endless ? 2 : 1) * this.diff.dmg;
+  }
+
+  /** the run's difficulty (bloodbath mode counts as the Bloodbath difficulty) */
+  get diff() {
+    return difficultyOf(this.cfg.mode === 'bloodbath' ? 'bloodbath' : this.cfg.difficulty);
   }
 
   /** Continue past the Ashen King into the endless night. */
@@ -548,8 +559,28 @@ export class GameScene extends Phaser.Scene {
     const damage: DamageRow[] = this.arsenal.weapons.map((w) => ({ id: w.def.id, name: w.def.name, icon: w.def.icon, dmg: this.stats.dmg[w.src], level: w.level, prestige: w.prestige }));
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
     damage.sort((a, b) => b.dmg - a.dmg);
+    const time = this.director.t;
+    const difficulty = this.diff.id;
+    const best = damage.find((d) => d.id !== 'blast' && d.dmg > 0);
     useGame.getState().set({
-      result: { victory, time: this.director.t, kills: this.kills, level: this.player.level, gold: earned, character: this.player.char.name, damage, remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow(), canContinue: victory && !this.endless, endless: this.endless },
+      result: {
+        victory,
+        time,
+        kills: this.kills,
+        level: this.player.level,
+        gold: earned,
+        character: this.player.char.name,
+        charId: this.player.char.id,
+        damage,
+        remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow(),
+        canContinue: victory && !this.endless,
+        endless: this.endless,
+        difficulty,
+        horde: this.hordeMul,
+        bestSkill: best?.id ?? null,
+        score: scoreOf({ kills: this.kills, time, kingSlain: victory || this.endless, difficulty }),
+        runId: this.runId,
+      },
     });
     this.setScreen('over');
     sfx.playMusic('crypt');

@@ -1,0 +1,8 @@
+# Deploy: `npx wrangler secret put DATABASE_URL` once, then `npm run deploy`.
+name = "ash-hollow-scores"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# where the game is served from (comma separated; '*' allows any)
+ALLOWED_ORIGINS = "https://manainfectedrp.github.io,http://localhost:5182"

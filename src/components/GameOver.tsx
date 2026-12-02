@@ -2,6 +2,8 @@ import { bus } from '../game/bus';
 import { useGame } from '../stores/game';
 import { useMeta } from '../game/meta';
 import { Icon, Stars, fmtNum, fmtTime } from './common';
+import { SaveScore } from './SaveScore';
+import { TOP10_OPEN } from '../game/leaderboard';
 
 export function GameOver() {
   const screen = useGame((s) => s.screen);
@@ -25,7 +27,11 @@ export function GameOver() {
         <div className="remaining">
           <b>{fmtNum(r.remaining)}</b>remaining enemies
         </div>
+        <div className="score">
+          <b>{fmtNum(r.score)}</b>score
+        </div>
       </div>
+      {TOP10_OPEN && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
       <p className="gold-line">
         <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the shop
       </p>
@@ -58,7 +64,7 @@ export function GameOver() {
           Again
         </button>
         <button className="btn" onClick={() => bus.emit('quit')}>
-          Title
+          Main menu
         </button>
       </div>
     </div>
