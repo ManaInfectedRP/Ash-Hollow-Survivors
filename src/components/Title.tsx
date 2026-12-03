@@ -8,9 +8,11 @@ import { Icon, fmtNum } from './common';
 import { Shop } from './Shop';
 import { Settings } from './Settings';
 import { Leaderboard } from './Leaderboard';
+import { Achievements } from './Achievements';
 import { CHAR_PRICES, treeRanks, useMeta } from '../game/meta';
 import { DIFFICULTIES, difficultyOf, type Difficulty } from '../game/difficulty';
 import { TOP10_OPEN } from '../game/leaderboard';
+import { ACHIEVEMENTS, useAch } from '../game/achievements';
 
 const LAST_KEY = 'ash-survivors-char';
 const PER_PAGE = 4;
@@ -59,7 +61,7 @@ const STEPS: { id: TitleView; label: string }[] = [
 ];
 
 /** where Back / Esc leads from each page */
-const BACK: Partial<Record<TitleView, TitleView>> = { hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', top10: 'main', settings: 'main' };
+const BACK: Partial<Record<TitleView, TitleView>> = { hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', top10: 'main', achievements: 'main', settings: 'main' };
 
 export function Title() {
   const screen = useGame((s) => s.screen);
@@ -82,6 +84,7 @@ export function Title() {
   const gold = useMeta((s) => s.gold);
   const owned = useMeta((s) => s.chars);
   const trees = useMeta((s) => s.trees);
+  const achDone = useAch((s) => Object.keys(s.unlocked).length);
 
   const go = (v: TitleView, forward = true) => {
     sfx.resume();
@@ -107,6 +110,7 @@ export function Title() {
 
   if (view === 'store') return <Shop onClose={back} hero={storeHero} />;
   if (view === 'settings') return <Settings onClose={back} />;
+  if (view === 'achievements') return <Achievements onClose={back} />;
   if (view === 'top10' && TOP10_OPEN) return <Leaderboard onClose={back} />;
 
   const char = CHARACTERS.find((c) => c.id === sel) ?? CHARACTERS[0];
@@ -152,6 +156,9 @@ export function Title() {
             </button>
             <button className="btn menu-btn" disabled={!TOP10_OPEN} onClick={() => go('top10')} title={TOP10_OPEN ? '' : 'The Top 10 opens at release'}>
               {TOP10_OPEN ? 'Top 10' : <>🔒 Top 10 <span className="menu-aside">at release</span></>}
+            </button>
+            <button className="btn menu-btn" onClick={() => go('achievements')}>
+              Achievements <span className="menu-aside">{achDone} / {ACHIEVEMENTS.length}</span>
             </button>
             <button className="btn menu-btn" onClick={() => go('settings')}>
               Settings

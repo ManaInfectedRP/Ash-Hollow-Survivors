@@ -459,6 +459,12 @@ class Sfx {
     this.tone(55, 30, 2.6, 'sine', 0.6);
     this.burst(1.6, 'lowpass', 500, 50, 0.4);
   }
+  /** a bright bell run, softer than the victory fanfare */
+  achievement() {
+    if (!this.gate('ach', 400)) return;
+    [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, f, 0.7, 'triangle', 0.05, i * 0.08, 3200));
+    this.tone(1568, 1568, 1.2, 'sine', 0.03, 0.32);
+  }
   victory() {
     [392, 494, 587, 784].forEach((f, i) => this.tone(f, f, 2.2, 'triangle', 0.07, i * 0.12, 1800));
   }

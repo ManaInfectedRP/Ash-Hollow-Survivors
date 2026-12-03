@@ -6,6 +6,7 @@ import { stick } from '../bus';
 import { sfx } from '../systems/Sfx';
 import { useGame } from '../../stores/game';
 import { SRC_BLAST } from '../weapons/weapons';
+import { ach } from '../achievements';
 
 export interface Stats {
   maxHp: number;
@@ -248,6 +249,7 @@ export class Player {
   /** Rekindle (shop): rise with half HP, blasting the horde back */
   private rekindle() {
     this.revivesUsed++;
+    ach.event('rekindle');
     this.hp = this.stats.maxHp * 0.5;
     this.invuln = 2.5;
     const g = this.g;

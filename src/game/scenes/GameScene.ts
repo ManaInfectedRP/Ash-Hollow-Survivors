@@ -24,6 +24,7 @@ import { Arsenal } from '../weapons/arsenal';
 import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
+import { ach } from '../achievements';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
 
 /** the endless night offers to cash out every this many seconds of game time */
@@ -122,6 +123,8 @@ export class GameScene extends Phaser.Scene {
   init(data: RunConfig) {
     this.cfg = data ?? {};
     this.attract = !data?.charId;
+    // a run only counts toward achievements from create() on, and never in the attract mode
+    ach.runStop();
     this.bosses = [];
     this.stats = new DamageStats();
     this.bloodMoon = false;
@@ -199,6 +202,7 @@ export class GameScene extends Phaser.Scene {
       this.banner(bloodbath ? 'Bloodbath – 5000 dead await' : 'Survive until the Ashen King falls');
       // from here the hero's skill tree is at stake (a closed tab counts as a death too)
       useMeta.getState().beginRun(char.id);
+      ach.runStart();
     }
     useGame.getState().set({
       screen: this.attract ? 'title' : 'playing',
@@ -250,6 +254,7 @@ export class GameScene extends Phaser.Scene {
       bus.off('flow', onFlow);
       bus.off('incursion', onIncursion);
       document.removeEventListener('visibilitychange', onHidden);
+      ach.runStop();
       this.arsenal.destroy();
       for (const b of this.bosses) b.destroy();
       this.world.destroy();
@@ -464,6 +469,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < 10; i++)
       this.time.delayedCall(i * 40, () => this.fx.explosion(v.x + Math.random() * v.width, v.y + Math.random() * v.height, 40 + Math.random() * 40, 'fire'));
     this.hitCircle(this.player.x, this.player.y, r, 99999, SRC_BLAST, 200, false, F_BEARER);
+    if (!this.attract) ach.event('shard');
     this.fx.shake(1);
   }
 
@@ -492,6 +498,7 @@ export class GameScene extends Phaser.Scene {
       this.fx.explosion(x, y, 50, 'holy', false);
       sfx.chest();
       this.banner('The Gilded Wanderer falls!');
+      ach.event('gilded');
       return;
     }
     if (h.flags[i] & F_ELITE) {
@@ -524,6 +531,7 @@ export class GameScene extends Phaser.Scene {
 
   onBossKilled(b: Boss) {
     this.bosses = this.bosses.filter((x) => x !== b);
+    if (!this.attract && !this.player.dead) ach.bossKilled(b.def.id, !!b.def.final, { difficulty: this.diff.id, horde: this.hordeMul, charId: this.player.char.id });
     if (!this.bosses.length) {
       useGame.getState().set({ boss: null });
       sfx.playMusic('hollow');
@@ -568,6 +576,7 @@ export class GameScene extends Phaser.Scene {
     const earned = this.unbanked;
     this.bankedSoFar = this.arsenal.gold;
     useMeta.getState().bank(earned);
+    ach.banked(earned);
     return earned;
   }
 
@@ -618,6 +627,7 @@ export class GameScene extends Phaser.Scene {
     this.over = true;
     const victory = kind !== 'death';
     const lost = victory ? { gold: 0, ranks: 0 } : this.forfeit();
+    if (!victory && !this.attract) ach.died(this.player.char.id);
     const earned = victory ? this.bankGold() : 0;
     const damage: DamageRow[] = this.arsenal.weapons.map((w) => ({ id: w.def.id, name: w.def.name, icon: w.def.icon, dmg: this.stats.dmg[w.src], level: w.level, prestige: w.prestige }));
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
@@ -726,6 +736,14 @@ export class GameScene extends Phaser.Scene {
           fieldMs: this.field.buildMs,
         },
         boss: boss ? { name: boss.def.name, hp: Math.max(0, boss.hp), max: boss.maxHp } : null,
+      });
+      ach.tick({
+        kills: this.kills,
+        time: this.director.t,
+        level: p.level,
+        endless: this.endless,
+        spells: this.arsenal.weapons.length,
+        prestige: this.arsenal.weapons.reduce((m, w) => Math.max(m, w.prestige), 0),
       });
     }
   }

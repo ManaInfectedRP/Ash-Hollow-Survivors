@@ -5,6 +5,7 @@ import { rand } from '../rng';
 import { sfx } from '../systems/Sfx';
 import { F_BEARER, F_GILDED } from './Horde';
 import { enemyIndex } from '../data/enemies';
+import { ach } from '../achievements';
 
 /**
  * Random events that tear the world open near the player:
@@ -513,6 +514,7 @@ class BonfireShrine implements Incursion {
     const p = g.player;
     this.done = true;
     this.doneT = this.t;
+    ach.event('shrine');
     g.fx.flash(this.x, this.y, 10, 90, 0xffc060, 0.6, 1);
     g.fx.ring(this.x, this.y, 10, 120, 0xffe0a0, 0.5, 1);
     g.knockback(this.x, this.y, 90, 420);

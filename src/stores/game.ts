@@ -4,7 +4,7 @@ import type { Difficulty } from '../game/difficulty';
 export type Screen = 'title' | 'playing' | 'levelup' | 'paused' | 'over';
 
 /** the title screen's pages: the main menu, the three Play steps, and the side pages */
-export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'top10' | 'settings';
+export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'top10' | 'achievements' | 'settings';
 
 export interface Offer {
   kind: 'weapon' | 'passive' | 'heal' | 'gold' | 'prestige';

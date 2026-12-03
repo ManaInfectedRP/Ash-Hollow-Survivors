@@ -142,6 +142,8 @@ interface MetaState extends Saved {
   bank: (gold: number) => void;
   /** the run was lost: no gold, and the hero's tree is gone. Returns the ranks that burned. */
   lose: (charId: string) => number;
+  /** gold straight into the bank (an achievement's reward), whatever the run is doing */
+  grant: (gold: number) => void;
 }
 
 export const useMeta = create<MetaState>((set, get) => {
@@ -187,6 +189,7 @@ export const useMeta = create<MetaState>((set, get) => {
     },
     beginRun: (charId) => commit({ active: charId }),
     bank: (n) => commit({ gold: get().gold + Math.max(0, Math.floor(n)), active: null }),
+    grant: (n) => commit({ gold: get().gold + Math.max(0, Math.floor(n)) }),
     lose: (charId) => {
       const { trees } = get();
       const burned = treeRanks(trees[charId]);
