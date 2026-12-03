@@ -138,9 +138,9 @@ export function Title() {
     return (
       <div className="title-screen">
         <div className="title-card main">
-          <h1>
-            <span className="t-small">Ash &amp; Hollow</span>
-            Survivors
+          <h1 className="logo-title">
+            <img className="logo" src="assets/ui/logo.webp" alt="Ash & Hollow" width={1400} height={154} draggable={false} />
+            <span className="logo-sub">Survivors</span>
           </h1>
           <p className="tagline">The bonfires are out. The dead number in thousands. Last until the Ashen King falls.</p>
           <nav className="main-menu">
