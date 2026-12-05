@@ -34,7 +34,8 @@ export function GameOver() {
           <b>{fmtNum(r.score)}</b>score
         </div>
       </div>
-      {TOP10_OPEN && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
+      {r.cheated && <p className="cheat-note">Cheats were on – no achievements or Top 10 for this run.</p>}
+      {TOP10_OPEN && !r.cheated && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
       {r.victory ? (
         <p className="gold-line">
           <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the Store · {r.character}'s blessings are kept

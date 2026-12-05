@@ -9,6 +9,7 @@ import { SRC_BLAST } from '../weapons/weapons';
 import { ach } from '../achievements';
 import type { WeaponFx } from '../cosmetics';
 import { WEAPON_AURA } from '../gfx/weaponFx';
+import { useCheats } from '../cheats';
 
 export interface Stats {
   maxHp: number;
@@ -191,7 +192,7 @@ export class Player {
   }
 
   hurt(dmg: number) {
-    if (this.dead || this.invuln > 0 || this.g.attract) return;
+    if (this.dead || this.invuln > 0 || this.g.attract || useCheats.getState().god) return;
     const d = Math.max(1, dmg * this.g.enemyDmgMul - this.stats.armor);
     this.hp -= d;
     this.g.dmgNums.player(this.x, this.y - this.hh - 8, d);
@@ -250,7 +251,8 @@ export class Player {
     else if (this.stillT >= 1) this.momentum = Math.max(0, this.momentum - dt / 4);
     if (this.momentum > 0.6 && Math.random() < this.momentum * 0.4) g.fx.embers.emitParticleAt(this.x + (Math.random() - 0.5) * 10, this.y + this.hh - 2, 1);
 
-    if (g.attract) return;
+    // the cheat menu can keep the dead in the ground
+    if (g.attract || useCheats.getState().noGrasp) return;
     this.graspCd -= dt;
     if (this.stillT < GRASP_AFTER || this.graspCd > 0) return;
     // the dead reach up where you stand: a mark, then hands from the ground
@@ -289,7 +291,7 @@ export class Player {
       gr.t -= dt;
       if (gr.t > 0) continue;
       this.grasps.splice(i, 1);
-      if (this.dead || g.attract) continue;
+      if (this.dead || g.attract || useCheats.getState().noGrasp) continue;
       const { x: gx, y: gy } = gr;
       // tentacles like the Unblinking Eye's: they shoot up, sway, and sink back into the ground
       for (let k = 0; k < 3; k++) {
@@ -324,7 +326,7 @@ export class Player {
     g.banner('Rekindled');
   }
 
-  private die() {
+  die() {
     this.dead = true;
     this.sprite.stop();
     this.sprite.setFrame('dead');

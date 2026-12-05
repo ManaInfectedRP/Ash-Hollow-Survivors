@@ -7,6 +7,7 @@ import { Pause } from './components/Pause';
 import { GameOver } from './components/GameOver';
 import { TouchStick } from './components/TouchStick';
 import { AchievementPopup } from './components/Achievements';
+import { CheatMenu } from './components/CheatMenu';
 
 function PhaserGame() {
   const ref = useRef<HTMLDivElement>(null);
@@ -29,6 +30,7 @@ export default function App() {
       <GameOver />
       <Title />
       <AchievementPopup />
+      <CheatMenu />
     </div>
   );
 }

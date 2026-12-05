@@ -144,6 +144,8 @@ interface MetaState extends Saved {
   lose: (charId: string) => number;
   /** gold straight into the bank (an achievement's reward), whatever the run is doing */
   grant: (gold: number) => void;
+  /** own every hero (the cheat menu) */
+  unlockHeroes: () => void;
 }
 
 export const useMeta = create<MetaState>((set, get) => {
@@ -190,6 +192,7 @@ export const useMeta = create<MetaState>((set, get) => {
     beginRun: (charId) => commit({ active: charId }),
     bank: (n) => commit({ gold: get().gold + Math.max(0, Math.floor(n)), active: null }),
     grant: (n) => commit({ gold: get().gold + Math.max(0, Math.floor(n)) }),
+    unlockHeroes: () => commit({ chars: [...new Set([...get().chars, ...Object.keys(CHAR_PRICES)])] }),
     lose: (charId) => {
       const { trees } = get();
       const burned = treeRanks(trees[charId]);

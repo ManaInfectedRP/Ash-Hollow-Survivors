@@ -79,6 +79,8 @@ export interface RunResult {
   /** the spell that dealt the most damage (weapon id) */
   bestSkill: string | null;
   score: number;
+  /** the cheat menu was used: no achievements, no Top 10 */
+  cheated: boolean;
   /** one id per run: its score is saved once */
   runId: string;
 }

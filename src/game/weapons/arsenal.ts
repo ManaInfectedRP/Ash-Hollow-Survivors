@@ -1,3 +1,4 @@
+import { useCheats } from '../cheats';
 import type { Offer, Slot } from '../../stores/game';
 import { BASE_STATS, type Stats } from '../core/Player';
 import type { GameScene } from '../scenes/GameScene';
@@ -61,6 +62,11 @@ export class Arsenal {
     s.duration += b.duration ?? 0;
     applyMeta(s, this.g.player.char.id);
     for (const [id, lv] of this.passives) PASSIVES.find((p) => p.id === id)!.apply(s, lv);
+    // the cheat menu (?debug)
+    const c = useCheats.getState();
+    if (c.oneHit) s.might *= 1000;
+    if (c.rapid) s.cooldown *= 0.25;
+    if (c.magnet) s.magnet *= 12;
     this.g.player.applyStats(s);
   }
 

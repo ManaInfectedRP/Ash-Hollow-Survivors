@@ -227,6 +227,19 @@ export class Horde {
     if (!silent) this.g.onEnemyKilled(i, rt.def);
   }
 
+  /** kill every enemy standing (the cheat menu); returns how many */
+  killAll() {
+    let n = 0;
+    for (let k = this.count - 1; k >= 0; k--) {
+      const i = this.active[k];
+      if (this.state[i] === 1 && !(this.flags[i] & F_BEARER)) {
+        this.kill(i);
+        n++;
+      }
+    }
+    return n;
+  }
+
   /** remove everything (run reset) */
   clear() {
     for (let k = this.count - 1; k >= 0; k--) this.release(this.active[k]);

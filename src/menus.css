@@ -1006,3 +1006,154 @@ html.narrow .pack-grid {
     opacity: 0;
   }
 }
+
+/* ---------------------------------------------------------------- cheat menu (?debug) */
+.cheat-fab {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 60;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--panel-edge);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.cheat-fab:hover {
+  opacity: 1;
+}
+.cheat-fab.on {
+  color: #ff6a6a;
+  border-color: #8a2020;
+  box-shadow: 0 0 8px rgba(255, 60, 60, 0.5);
+}
+.cheat-menu {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  width: 250px;
+  overflow-y: auto;
+  background: rgba(12, 8, 12, 0.94);
+  border: 1px solid #6a2a2a;
+  border-radius: 4px;
+  padding: 8px 10px 10px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--text);
+  user-select: none;
+  touch-action: pan-y;
+}
+.cheat-menu header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cheat-menu header b {
+  color: #ff8a8a;
+  font-size: 14px;
+}
+.cheat-key {
+  color: var(--muted);
+  font-size: 10px;
+}
+.cheat-x {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+.cheat-warn {
+  margin: 4px 0 6px;
+  font-size: 10px;
+  color: #d0a070;
+}
+.cheat-menu h4 {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.cheat-menu h4 small {
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.cheat-toggles {
+  display: grid;
+  gap: 3px;
+}
+.cheat-toggles label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.cheat-menu button,
+.cheat-menu select {
+  font: inherit;
+  font-size: 11px;
+  background: #241a22;
+  color: var(--text);
+  border: 1px solid #4a3438;
+  border-radius: 3px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.cheat-menu button:hover:not(:disabled) {
+  border-color: #a05050;
+}
+.cheat-menu button:disabled,
+.cheat-menu select:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cheat-menu button.on {
+  background: #5a1e22;
+  border-color: #c04040;
+}
+.cheat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.cheat-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 4px;
+}
+.cheat-row span {
+  margin-right: 4px;
+  color: var(--muted);
+}
+.cheat-row select {
+  flex: 1;
+  min-width: 0;
+}
+.cheat-menu .cheat-danger,
+.cheat-menu .cheat-reset {
+  width: 100%;
+  margin-top: 2px;
+}
+.cheat-menu .cheat-danger {
+  border-color: #8a2020;
+  color: #ff9a9a;
+}
+.cheat-menu .cheat-reset {
+  margin-top: 10px;
+}
+.cheat-note {
+  margin: 0;
+  font-size: 12px;
+  color: #d0a070;
+}

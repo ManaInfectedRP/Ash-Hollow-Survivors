@@ -302,6 +302,22 @@ __surv.bus.emit('incursion', 'portal')               // portal | rift | shrine |
 
 Press F (or ⇶) in a run to draw the flow field.
 
+### Cheat menu
+
+With `?debug` a ☠ button sits in the bottom-left corner; it and `` ` `` / F2 open the cheat menu
+(`src/components/CheatMenu.tsx`, `src/game/cheats.ts`):
+
+- **Toggles** (saved across reloads): God mode, No tentacles (the Grasping Dead never rise where you
+  stand still), Freeze the night (no spawns, events or bosses; the clock stops), One-hit kills (×1000
+  damage), Rapid fire (cooldowns ×0.25), Mega magnet (pickup range ×12), Achievement skins (wear them
+  all, looks only), and game speed ×0.5 / ×1 / ×2 / ×4
+- **Run**: level +1 / +10, max all spells (fills the grimoire with the hero's spells), full heal, kill
+  all, kill bosses, skip a minute, +1,000 gold, open a chest, drop an Ember Shard, spawn any boss, start
+  any event, die now
+- **Account**: +10,000 banked gold, +5,000 Embers, every hero, every cosmetic
+
+A run that uses any cheat (Achievement skins aside) gets a banner, no achievements and no Top 10.
+
 ## Layout
 
 ```

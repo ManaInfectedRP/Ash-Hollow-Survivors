@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { CHARACTERS } from './data/characters';
+import { useCheats } from './cheats';
 
 /**
  * Cosmetics: outfits, level-up effects and spell effects. They change how a run looks and never how
@@ -253,6 +254,9 @@ interface CosState extends Saved {
   buyPack: (packId: string) => boolean;
   /** an achievement's Embers (once per achievement) */
   payAch: (achId: string, embers: number) => void;
+  /** the cheat menu: Embers, and every cosmetic that can be bought */
+  cheatEmbers: (n: number) => void;
+  cheatOwnAll: () => void;
 }
 
 export const useCos = create<CosState>((set, get) => {
@@ -293,6 +297,8 @@ export const useCos = create<CosState>((set, get) => {
       commit({ embers: get().embers + p.embers + p.bonus });
       return true;
     },
+    cheatEmbers: (n) => commit({ embers: get().embers + n }),
+    cheatOwnAll: () => commit({ owned: COSMETICS.filter((c) => c.price !== undefined).map((c) => c.id) }),
     payAch: (achId, n) => {
       const s = get();
       if (s.paid.includes(achId)) return;
@@ -306,6 +312,7 @@ export function isOwned(id: string) {
   const def = cosById.get(id);
   if (!def) return false;
   const s = useCos.getState();
+  if (def.ach && useCheats.getState().allSkins) return true;
   return def.ach ? !!s.achUnlocked[def.ach] : s.owned.includes(id);
 }
 
@@ -331,3 +338,8 @@ export function equippedFx(kind: 'levelup' | 'spell') {
   const id = useCos.getState().equipped[kind];
   return id && isOwned(id) ? id : null;
 }
+
+// the cheat menu's "Achievement skins": everything that shows what's owned looks again
+useCheats.subscribe((s, p) => {
+  if (s.allSkins !== p.allSkins) useCos.setState({ achUnlocked: { ...useCos.getState().achUnlocked } });
+});

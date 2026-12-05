@@ -28,6 +28,9 @@ import { ach } from '../achievements';
 import { equippedFx, sheetFor, useCos, weaponFor } from '../cosmetics';
 import { ensureAnims, loadSheet, queueSheet } from '../gfx/sheets';
 import { playLevelUp } from '../gfx/levelUpFx';
+import { cheating, useCheats, type CheatAction } from '../cheats';
+import { BOSSES } from '../data/bosses';
+import { MAX_SPELLS } from '../weapons/arsenal';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
 
 /** the endless night offers to cash out every this many seconds of game time */
@@ -159,6 +162,80 @@ export class GameScene extends Phaser.Scene {
       );
   }
 
+  /** the cheat menu was used this run */
+  private cheated = false;
+
+  /** a cheat in a real run: no more achievements, and no Top 10 */
+  private markCheated() {
+    if (this.attract || this.cheated) return;
+    this.cheated = true;
+    ach.runStop();
+    this.banner('Cheats on – no achievements this run');
+  }
+
+  /** a cheat menu action (?debug) */
+  private cheat(action: CheatAction, arg?: string) {
+    if (this.attract || this.over || this.player.dead) return;
+    this.markCheated();
+    const p = this.player;
+    const st = useGame.getState();
+    switch (action) {
+      case 'level':
+      case 'level10':
+        for (let i = 0; i < (action === 'level' ? 1 : 10); i++) {
+          p.level++;
+          p.xpNext = xpFor(p.level);
+          this.queueLevelUp();
+        }
+        p.xp = 0;
+        break;
+      case 'maxSpells': {
+        for (const id of p.char.spells) if (this.arsenal.weapons.length < MAX_SPELLS && !this.arsenal.weapons.some((w) => w.def.id === id)) this.arsenal.addWeapon(id);
+        for (const w of this.arsenal.weapons) w.level = w.def.max;
+        this.arsenal.recalc();
+        break;
+      }
+      case 'heal':
+        p.heal(p.stats.maxHp, true);
+        break;
+      case 'killAll': {
+        const n = this.horde.killAll();
+        this.fx.flash(p.x, p.y, 20, 300, 0xffd090, 0.5, 0.8);
+        this.banner(`${n.toLocaleString('en-US')} slain`);
+        break;
+      }
+      case 'killBosses':
+        for (const b of [...this.bosses]) if (!b.dead) b.damage(1e9, SRC_BLAST);
+        break;
+      case 'boss': {
+        const def = BOSSES.find((b) => b.id === arg) ?? BOSSES[0];
+        const pt = this.director.ringPoint(-10) ?? [p.x + 200, p.y];
+        this.spawnBoss(def, pt[0], pt[1]);
+        break;
+      }
+      case 'skip':
+        this.director.t += 60;
+        break;
+      case 'runGold':
+        this.arsenal.gold += 1000;
+        break;
+      case 'chest':
+        this.queueChest();
+        break;
+      case 'shard':
+        this.pickups.drop('bomb', p.x + 24, p.y);
+        break;
+      case 'incursion':
+        if (arg) this.incursions.start(arg as IncursionKind);
+        break;
+      case 'die':
+        p.hp = 0;
+        p.die();
+        break;
+    }
+    st.set({ ...this.arsenal.slots() });
+  }
+
   /** the equipped level-up effect */
   private levelUpFx() {
     playLevelUp(equippedFx('levelup'), this.fx, this.player.x, this.player.y, (ms, fn) => this.time.delayedCall(ms, fn));
@@ -188,6 +265,7 @@ export class GameScene extends Phaser.Scene {
     this.corpses.length = 0;
     this.killHooks.clear();
     this.runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this.cheated = false;
     this.hudT = 0;
     this.biome = -1;
     this.biomeNext = -1;
@@ -292,6 +370,15 @@ export class GameScene extends Phaser.Scene {
     bus.on('start', onStart);
     bus.on('flow', onFlow);
     bus.on('incursion', onIncursion);
+    const onCheat = (action: CheatAction, arg?: string) => this.cheat(action, arg);
+    bus.on('cheat', onCheat);
+    // toggles from the cheat menu: stats now, and the run is marked
+    const unsubCheats = useCheats.subscribe(() => {
+      if (this.attract) return;
+      this.arsenal.recalc();
+      if (cheating()) this.markCheated();
+    });
+    if (cheating()) this.markCheated();
     const onHidden = () => document.hidden && this.togglePause(true);
     document.addEventListener('visibilitychange', onHidden);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -304,6 +391,8 @@ export class GameScene extends Phaser.Scene {
       bus.off('start', onStart);
       bus.off('flow', onFlow);
       bus.off('incursion', onIncursion);
+      bus.off('cheat', onCheat);
+      unsubCheats();
       document.removeEventListener('visibilitychange', onHidden);
       ach.runStop();
       this.arsenal.destroy();
@@ -706,6 +795,7 @@ export class GameScene extends Phaser.Scene {
         horde: this.hordeMul,
         bestSkill: best?.id ?? null,
         score: scoreOf({ kills: this.kills, time, kingSlain: victory || this.endless, difficulty }),
+        cheated: this.cheated,
         runId: this.runId,
       },
     });
@@ -725,11 +815,12 @@ export class GameScene extends Phaser.Scene {
     this.fx.quality = this.fpsAvg > 50 ? 1 : this.fpsAvg > 38 ? 0.6 : 0.35;
 
     if (running && !this.over) {
-      const dt = dtReal;
+      // the cheat menu's game speed
+      const dt = dtReal * (this.attract ? 1 : useCheats.getState().speed);
       this.clock += dt;
       this.player.update(dt);
       this.field.update(dt, this.player.x, this.player.y);
-      if (!this.player.dead) this.director.update(dt);
+      if (!this.player.dead && !(useCheats.getState().noSpawns && !this.attract)) this.director.update(dt);
       this.incursions.update(dt);
       if (this.blessT > 0) {
         this.blessT -= dt;
