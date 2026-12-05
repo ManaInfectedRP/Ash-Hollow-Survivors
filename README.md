@@ -227,6 +227,9 @@ older saves are paid once on load).
 The Store's **Cosmetics** tab sells, for Embers:
 
 - **Outfits**: two per hero (24 in all), 800 each
+- **Weapons**: two per hero (24 in all), 650 each. The weapon in hand gets a new look (the Knight's and
+  the Adept's use Ash & Hollow's flame and frost blades, the rest are generated) and sheds its theme
+  along the blade as you fight: embers rise, venom and blood drip, frost and petals drift down
 - **Level-up effects**: Ember Nova, Thunderclap, Frost Bloom, Soul Fountain, Toxic Bloom, 500 each
 - **Spell effects**: Infernal, Spectral, Void, Gilded, Venomous, 650 each. Every spell, blast, thrown
   blade and projectile turns to that hue (lightness kept), and the weapon in hand takes the color and a glow
@@ -242,9 +245,13 @@ The hardest achievements unlock skins that can't be bought:
 | The Endless Pyre (25M slain) | Prismatic spell effect |
 | The Ash Tide (100k in one run) | Ash Tide level-up |
 | The Grey Wastes (10M slain) | Eclipse level-up |
+| Tempered in Ash (King on Hard) | Tempered in Ash weapon, every hero |
+| Blazing Soul (level 100) | Blazing Soul weapon, every hero |
+| Thrice Reforged (prestige a spell 3 times) | Thrice-Forged weapon (rainbow), every hero |
 
-The **Skins** page (main menu, and the pause menu mid-run) puts them on: an outfit per hero, one
-level-up and one spell effect for all. A change shows at once, in a run too (an outfit not yet loaded
+The **Skins** page (main menu, and the pause menu mid-run) puts them on: an outfit and a weapon per
+hero, one level-up and one spell effect for all. A weapon skin's own colors win over the spell
+effect's tint on the weapon in hand. A change shows at once, in a run too (an outfit not yet loaded
 loads then and there). The hero picker and portraits wear the equipped outfit.
 
 Ember packs are **free test purchases** on the dev server (or with `VITE_IAP=test`) and closed
@@ -253,7 +260,9 @@ behind `buyPack` in `src/game/cosmetics.ts`.
 
 Outfit sheets are generated from each hero's own sheet by `python tools/skins.py` (gradient-mapped
 cloth and trim, outline and skin kept): `public/assets/sprites/skin-<hero>-<skin>.png/.json`, loaded
-only when worn. Level-up effects are in `src/game/gfx/levelUpFx.ts`; spell effects are `Fx.themed()`.
+only when worn. The same tool gradient-maps the held weapons' rotation sheets into
+`wskin-<weapon>-<theme>.png/.json` and writes a `wicon-*.png` of each for the Skins page; what a
+weapon sheds is in `src/game/gfx/weaponFx.ts`. Level-up effects are in `src/game/gfx/levelUpFx.ts`; spell effects are `Fx.themed()`.
 
 ## How 5000+ enemies stay at 60 fps
 
@@ -305,7 +314,8 @@ src/
     data/       enemies + waves, bosses, characters (heroes + spellbooks)
     gfx/        textures.ts (glows, rings, gems), biomeArt.ts (biome fills, 9-slice edges, props),
                 eyeboss.ts (the Unblinking Eye), pixel.ts (pixel-art helpers from Ash & Hollow),
-                levelUpFx.ts (level-up effects), sheets.ts (loading outfit sheets on demand)
+                levelUpFx.ts (level-up effects), weaponFx.ts (weapon skin auras),
+                sheets.ts (loading outfit and weapon sheets on demand)
     systems/    Sfx (adapted from Ash & Hollow, throttled)
     scenes/     BootScene (loads the shared assets), GameScene (one run, or the title's attract mode)
     meta.ts     gold bank, shop, unlocked heroes (localStorage)

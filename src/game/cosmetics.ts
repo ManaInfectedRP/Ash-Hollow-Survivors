@@ -9,7 +9,16 @@ import { CHARACTERS } from './data/characters';
  * Outfit sheets are made by tools/skins.py: skin-<hero>-<skin>.png/.json, the hero's own frames
  * repainted, so they animate exactly like the hero.
  */
-export type CosKind = 'outfit' | 'levelup' | 'spell';
+export type CosKind = 'outfit' | 'weapon' | 'levelup' | 'spell';
+
+/** kinds worn per hero (the rest go with every hero) */
+export const PER_HERO: CosKind[] = ['outfit', 'weapon'];
+
+/**
+ * What a weapon skin sheds along the blade (Player draws it), and its glow. Ids match the weapon
+ * themes of tools/skins.py.
+ */
+export type WeaponFx = 'ember' | 'frost' | 'venom' | 'void' | 'soul' | 'holy' | 'blood' | 'storm' | 'sakura' | 'tide' | 'ash' | 'blaze' | 'prism';
 
 export interface CosmeticDef {
   id: string;
@@ -24,17 +33,23 @@ export interface CosmeticDef {
   hero?: string;
   /** outfit: the skin id in the sheet name (skin-<hero>-<skin>) */
   skin?: string;
+  /** weapon: the theme (sheet wskin-<held>-<theme>, and its particles) */
+  wfx?: WeaponFx;
+  /** weapon: an Ash & Hollow weapon sheet used as it is, in place of a generated one */
+  sheet?: string;
   /** swatch for the Skins page: [main, accent] */
   colors: [string, string];
 }
 
 export const KINDS: { id: CosKind; name: string; blurb: string }[] = [
   { id: 'outfit', name: 'Outfits', blurb: 'What your hero wears into the night.' },
+  { id: 'weapon', name: 'Weapons', blurb: 'The weapon in your hero’s hand: a new look, and what it sheds as you fight.' },
   { id: 'levelup', name: 'Level-up', blurb: 'What bursts out of you on every level-up.' },
   { id: 'spell', name: 'Spell effects', blurb: 'The color of every spell, blast and blade you cast – and of the weapon in your hand.' },
 ];
 
 const OUTFIT_PRICE = 800;
+const WEAPON_PRICE = 650;
 const LEVELUP_PRICE = 500;
 const SPELL_PRICE = 650;
 
@@ -52,6 +67,27 @@ const HERO_OUTFITS: Record<string, [string, string, string, string][]> = {
   ranger: [['moonwood', 'Moonwood', '#34446a', '#e0e8ff'], ['emberleaf', 'Emberleaf', '#8a2a16', '#ffd040']],
   plague: [['blackdeath', 'Black Death', '#201a20', '#d01020'], ['alchemist', 'Alchemist', '#8a6024', '#30e0d0']],
   necro: [['lich', 'Lich King', '#1e4462', '#9af0ff'], ['bloodrite', 'Blood Rite', '#5e1018', '#ff2a2a']],
+};
+
+const WFX_WORD: Record<WeaponFx, string> = {
+  ember: 'embers', frost: 'frost', venom: 'venom', void: 'void sparks', soul: 'souls', holy: 'holy light', blood: 'blood',
+  storm: 'sparks of lightning', sakura: 'petals', tide: 'sea spray', ash: 'ash and cinders', blaze: 'light', prism: 'every color',
+};
+
+/** each hero's two Store weapons: [id, name, theme, main, accent, existing sheet?] */
+const HERO_WEAPONS: Record<string, [string, string, WeaponFx, string, string, string?][]> = {
+  knight: [['emberblade', 'Ember Blade', 'ember', '#e05a10', '#ffd060', 'weapon-flame_longsword'], ['frostbite', 'Frostbite', 'frost', '#4aa0e0', '#ffffff', 'weapon-frost_longsword']],
+  adept: [['rimefang', 'Rimefang', 'frost', '#4aa0e0', '#ffffff', 'weapon-frost_shortsword'], ['voidedge', 'Voidedge', 'void', '#7020c0', '#f0d0ff']],
+  warden: [['emberlance', 'Emberlance', 'ember', '#e05a10', '#ffd060'], ['soulpike', 'Soulpike', 'soul', '#3a8ae0', '#e8f8ff']],
+  hunter: [['venomfang', 'Venomfang', 'venom', '#40a020', '#e0ffb0'], ['shadowfang', 'Shadowfang', 'void', '#7020c0', '#f0d0ff']],
+  pilgrim: [['sakura', 'Petal Knife', 'sakura', '#d070a0', '#ffffff'], ['soulknife', 'Soulknife', 'soul', '#3a8ae0', '#e8f8ff']],
+  reaper: [['hellreap', 'Hellreaper', 'ember', '#e05a10', '#ffd060'], ['plaguescythe', 'Plague Scythe', 'venom', '#40a020', '#e0ffb0']],
+  tempest: [['stormcaller', 'Stormcaller', 'storm', '#7a88a8', '#ffe040'], ['tidebreaker', 'Tidebreaker', 'tide', '#1a7a80', '#40e0d0']],
+  regent: [['sunblade', 'Sunblade', 'holy', '#e0b840', '#ffffff'], ['bloodcrown', 'Bloodcrown', 'blood', '#a01020', '#ffb0a0']],
+  witchhunter: [['arbalest', 'Holy Arbalest', 'holy', '#e0b840', '#ffffff'], ['hexbow', 'Hexbow', 'void', '#7020c0', '#f0d0ff']],
+  ranger: [['frostwood', 'Frostwood Bow', 'frost', '#4aa0e0', '#ffffff'], ['emberbow', 'Emberbow', 'ember', '#e05a10', '#ffd060']],
+  plague: [['brimstone', 'Brimstone Censer', 'ember', '#e05a10', '#ffd060'], ['miasma', 'Miasma Censer', 'venom', '#40a020', '#e0ffb0']],
+  necro: [['lichstaff', 'Lich Staff', 'frost', '#4aa0e0', '#ffffff'], ['bloodstaff', 'Blood Staff', 'blood', '#a01020', '#ffb0a0']],
 };
 
 export const COSMETICS: CosmeticDef[] = [
@@ -72,6 +108,25 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'outfit:blooddrowned', kind: 'outfit', skin: 'blooddrowned', name: 'Blood-Drowned', desc: 'Every hero. Slay the Ashen King on Bloodbath.', ach: 'kingBloodbath', colors: ['#5a0810', '#ff2020'] },
   { id: 'outfit:starless', kind: 'outfit', skin: 'starless', name: 'Starless Night', desc: 'Every hero. Reach 60:00 in the endless night.', ach: 'endless60', colors: ['#121636', '#a0c0ff'] },
   { id: 'outfit:gildedflame', kind: 'outfit', skin: 'gildedflame', name: 'Gilded Flame', desc: 'Every hero. Slay the Ashen King with every hero.', ach: 'kingHeroesAll', colors: ['#d09a20', '#ffc040'] },
+
+  // ---- weapons: two per hero in the Store
+  ...CHARACTERS.flatMap((c) =>
+    (HERO_WEAPONS[c.id] ?? []).map<CosmeticDef>(([id, name, wfx, a, b, sheet]) => ({
+      id: `weapon:${c.id}:${id}`,
+      kind: 'weapon',
+      name,
+      desc: `For the ${c.name}. Sheds ${WFX_WORD[wfx]} as you fight.`,
+      price: WEAPON_PRICE,
+      hero: c.id,
+      wfx,
+      sheet,
+      colors: [a, b],
+    })),
+  ),
+  // ---- weapons for every hero, from hard achievements
+  { id: 'weapon:ash', kind: 'weapon', wfx: 'ash', name: 'Tempered in Ash', desc: 'Every hero. Black iron, white-hot edges. Slay the Ashen King on Hard.', ach: 'kingHard', colors: ['#1e1a1e', '#ff5a10'] },
+  { id: 'weapon:blaze', kind: 'weapon', wfx: 'blaze', name: 'Blazing Soul', desc: 'Every hero. A weapon of living light. Reach level 100 in one run.', ach: 'level100', colors: ['#e07a18', '#fff6d8'] },
+  { id: 'weapon:prism', kind: 'weapon', wfx: 'prism', name: 'Thrice-Forged', desc: 'Every hero. Every color, hilt to tip. Prestige one spell three times.', ach: 'prestige3', colors: ['#ff40a0', '#40f0ff'] },
 
   // ---- level-up effects
   { id: 'lvl:nova', kind: 'levelup', name: 'Ember Nova', desc: 'A ring of fire rolls out from you.', price: LEVELUP_PRICE, colors: ['#ff5a1a', '#ffc060'] },
@@ -97,8 +152,14 @@ export const cosById = new Map(COSMETICS.map((c) => [c.id, c]));
 /** the sheet an outfit gives a hero */
 export const outfitSheet = (def: CosmeticDef, heroId: string) => `skin-${heroId}-${def.skin}`;
 
-/** outfits a hero can wear: their own two, and every hero's achievement outfits */
-export const outfitsFor = (heroId: string) => COSMETICS.filter((c) => c.kind === 'outfit' && (!c.hero || c.hero === heroId));
+/** outfits (or weapons) a hero can use: their own two, and every hero's achievement ones */
+export const outfitsFor = (heroId: string, kind: CosKind = 'outfit') => COSMETICS.filter((c) => c.kind === kind && (!c.hero || c.hero === heroId));
+
+/** the weapon sheet a weapon skin gives a hero (texture key = file name) */
+export const weaponSheet = (def: CosmeticDef, heroId: string) => {
+  const held = CHARACTERS.find((c) => c.id === heroId)?.held ?? CHARACTERS[0].held;
+  return def.sheet ?? `wskin-${held}-${def.wfx}`;
+};
 
 // ------------------------------------------------------------------ Ember packs (premium currency)
 
@@ -135,6 +196,8 @@ const KEY = 'ash-survivors-cosmetics';
 export interface Equipped {
   /** per hero: the outfit cosmetic id, or none for the hero's own look */
   outfit: Record<string, string>;
+  /** per hero: the weapon skin id */
+  weapon: Record<string, string>;
   levelup: string | null;
   spell: string | null;
 }
@@ -153,17 +216,22 @@ function load(): Saved {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
     const owned = Array.isArray(s.owned) ? s.owned.filter((id) => cosById.has(id)) : [];
     const eq = s.equipped ?? ({} as Partial<Equipped>);
-    const outfit: Record<string, string> = {};
-    for (const [h, id] of Object.entries(eq.outfit ?? {})) if (cosById.get(id)?.kind === 'outfit') outfit[h] = id;
+    const perHero = (rec: Record<string, string> | undefined, kind: CosKind) => {
+      const out: Record<string, string> = {};
+      for (const [h, id] of Object.entries(rec ?? {})) if (cosById.get(id)?.kind === kind) out[h] = id;
+      return out;
+    };
+    const outfit = perHero(eq.outfit, 'outfit');
+    const weapon = perHero(eq.weapon, 'weapon');
     const pick = (id: unknown, kind: CosKind) => (typeof id === 'string' && cosById.get(id)?.kind === kind ? id : null);
     return {
       embers: Math.max(0, Math.floor(Number(s.embers) || 0)),
       owned,
-      equipped: { outfit, levelup: pick(eq.levelup, 'levelup'), spell: pick(eq.spell, 'spell') },
+      equipped: { outfit, weapon, levelup: pick(eq.levelup, 'levelup'), spell: pick(eq.spell, 'spell') },
       paid: Array.isArray(s.paid) ? s.paid.filter((x) => typeof x === 'string') : [],
     };
   } catch {
-    return { embers: 0, owned: [], equipped: { outfit: {}, levelup: null, spell: null }, paid: [] };
+    return { embers: 0, owned: [], equipped: { outfit: {}, weapon: {}, levelup: null, spell: null }, paid: [] };
   }
 }
 
@@ -209,14 +277,14 @@ export const useCos = create<CosState>((set, get) => {
       if (id !== null) {
         const def = cosById.get(id);
         if (!def || def.kind !== kind || !isOwned(id)) return;
-        if (kind === 'outfit' && def.hero && def.hero !== heroId) return;
+        if (def.hero && def.hero !== heroId) return;
       }
-      if (kind === 'outfit') {
+      if (kind === 'outfit' || kind === 'weapon') {
         if (!heroId) return;
-        const outfit = { ...s.equipped.outfit };
-        if (id) outfit[heroId] = id;
-        else delete outfit[heroId];
-        commit({ equipped: { ...s.equipped, outfit } });
+        const rec = { ...s.equipped[kind] };
+        if (id) rec[heroId] = id;
+        else delete rec[heroId];
+        commit({ equipped: { ...s.equipped, [kind]: rec } });
       } else commit({ equipped: { ...s.equipped, [kind]: id } });
     },
     buyPack: (packId) => {
@@ -248,6 +316,14 @@ export function sheetFor(heroId: string) {
   const def = id ? cosById.get(id) : undefined;
   if (def && isOwned(def.id)) return outfitSheet(def, heroId);
   return c?.sheet ?? CHARACTERS[0].sheet;
+}
+
+/** the hero's equipped weapon skin (if still owned): its sheet and what it sheds */
+export function weaponFor(heroId: string): { sheet: string; wfx: WeaponFx } | null {
+  const id = useCos.getState().equipped.weapon[heroId];
+  const def = id ? cosById.get(id) : undefined;
+  if (!def || !isOwned(def.id) || !def.wfx) return null;
+  return { sheet: weaponSheet(def, heroId), wfx: def.wfx };
 }
 
 /** the equipped level-up / spell effect (if still owned) */

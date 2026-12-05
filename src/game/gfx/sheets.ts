@@ -7,21 +7,24 @@ export function ensureAnims(scene: Phaser.Scene, key: string) {
   if (!a.exists(`${key}-idle`)) a.create({ key: `${key}-idle`, frames: a.generateFrameNames(key, { prefix: 'idle', start: 0, end: 1 }), frameRate: 2.5, repeat: -1 });
 }
 
-/** queue a player sheet (an outfit) on the scene's loader, if it isn't loaded yet */
+/** queue a sheet (an outfit, a weapon skin) on the scene's loader, if it isn't loaded yet */
 export function queueSheet(scene: Phaser.Scene, key: string) {
   if (!scene.textures.exists(key)) scene.load.atlas(key, `assets/sprites/${key}.png`, `assets/sprites/${key}.json`);
 }
 
-/** load a player sheet now (mid-run: an outfit changed from the pause menu), then call `done` */
-export function loadSheet(scene: Phaser.Scene, key: string, done: () => void) {
+/**
+ * load a sheet now (mid-run: an outfit or weapon changed from the pause menu), then call `done`.
+ * Player sheets (`anims`) get their run and idle animations.
+ */
+export function loadSheet(scene: Phaser.Scene, key: string, done: () => void, anims = true) {
   if (scene.textures.exists(key)) {
-    ensureAnims(scene, key);
+    if (anims) ensureAnims(scene, key);
     done();
     return;
   }
   queueSheet(scene, key);
   scene.load.once(`filecomplete-atlasjson-${key}`, () => {
-    ensureAnims(scene, key);
+    if (anims) ensureAnims(scene, key);
     done();
   });
   scene.load.start();

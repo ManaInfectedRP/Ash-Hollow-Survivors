@@ -7,6 +7,8 @@ import { sfx } from '../systems/Sfx';
 import { useGame } from '../../stores/game';
 import { SRC_BLAST } from '../weapons/weapons';
 import { ach } from '../achievements';
+import type { WeaponFx } from '../cosmetics';
+import { WEAPON_AURA } from '../gfx/weaponFx';
 
 export interface Stats {
   maxHp: number;
@@ -97,7 +99,13 @@ export class Player {
   private weapon: Phaser.GameObjects.Image;
   /** the equipped spell effect's glow behind the held weapon */
   private weaponGlow: Phaser.GameObjects.Image;
-  private weaponTint: number | null = null;
+  /** the spell effect's tint for the held weapon (used when no weapon skin is worn) */
+  private spellTint: number | null = null;
+  /** the weapon skin worn: its sheet (texture key) and what it sheds, or none */
+  heldKey: string;
+  private wfx: WeaponFx | null = null;
+  private aura: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private auraAcc = 0;
   private shadow: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
   private bones: Record<string, Bone>;
@@ -119,7 +127,8 @@ export class Player {
     this.sprite = g.add.sprite(x, y + this.hh, this.sheet, 'idle0').setOrigin(0.5, 1).setDepth(DEPTH.PLAYER);
     this.sprite.play(`${this.sheet}-idle`);
     this.weaponGlow = g.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER).setScale(0.5).setVisible(false);
-    this.weapon = g.add.image(x, y, `weapon-${char.held}`, 'r0').setDepth(DEPTH.PLAYER + 1);
+    this.heldKey = `weapon-${char.held}`;
+    this.weapon = g.add.image(x, y, this.heldKey, 'r0').setDepth(DEPTH.PLAYER + 1);
     this.bar = g.add.graphics().setDepth(DEPTH.PLAYER + 2);
     this.bones = g.cache.json.get('player-bones') as Record<string, Bone>;
     this.follow = g.add.zone(x, y, 1, 1);
@@ -140,14 +149,38 @@ export class Player {
 
   /** the equipped spell effect colors the weapon in hand and lights it from behind (null: none) */
   setWeaponTint(tint: number | null) {
-    this.weaponTint = tint;
-    if (tint === null) {
-      this.weapon.clearTint();
-      this.weaponGlow.setVisible(false);
-    } else {
-      this.weapon.setTint(tint);
-      this.weaponGlow.setTint(tint);
+    this.spellTint = tint;
+    this.applyWeaponLook();
+  }
+
+  /**
+   * Wear a weapon skin (its sheet must be loaded) or, with null, the hero's own weapon. A skin's own
+   * colors and aura win over the spell effect's tint.
+   */
+  setWeaponSkin(key: string | null, wfx: WeaponFx | null) {
+    const k = key && this.g.textures.exists(key) ? key : `weapon-${this.char.held}`;
+    if (k !== this.heldKey) {
+      this.heldKey = k;
+      this.weapon.setTexture(k, this.weapon.frame.name);
     }
+    this.wfx = key ? wfx : null;
+    this.aura?.destroy();
+    this.aura = null;
+    if (this.wfx) this.aura = this.g.add.particles(0, 0, 'px', WEAPON_AURA[this.wfx].cfg).setDepth(DEPTH.PLAYER + 2);
+    this.applyWeaponLook();
+  }
+
+  private applyWeaponLook() {
+    const glow = this.wfx ? WEAPON_AURA[this.wfx].glow : this.spellTint;
+    if (this.wfx || this.spellTint === null) this.weapon.clearTint();
+    else this.weapon.setTint(this.spellTint);
+    if (glow === null) this.weaponGlow.setVisible(false);
+    else this.weaponGlow.setTint(glow);
+  }
+
+  /** glow color behind the held weapon, or none */
+  private get glowOn() {
+    return this.wfx !== null || this.spellTint !== null;
   }
 
   applyStats(s: Stats) {
@@ -365,6 +398,7 @@ export class Player {
     this.shadow.setPosition(this.x, this.y + this.hh - 1);
     this.follow.setPosition(this.x, this.y);
     this.placeWeapon();
+    this.shed(dt);
 
     // ---- HP bar under the feet
     const b = this.bar;
@@ -426,9 +460,27 @@ export class Player {
       .setScale(this.facing, 1)
       .setAlpha(s.alpha)
       .setVisible(true);
-    if (this.weaponTint !== null) {
+    if (this.glowOn) {
       const pulse = 0.35 + 0.12 * Math.sin(performance.now() / 180);
       this.weaponGlow.setPosition(this.weapon.x, this.weapon.y).setAlpha(pulse * s.alpha).setVisible(true);
+    }
+  }
+
+  /** a weapon skin's motes, shed along the blade from the hand to the tip */
+  private shed(dt: number) {
+    if (!this.aura || !this.wfx || !this.weapon.visible) return;
+    this.auraAcc += dt * WEAPON_AURA[this.wfx].rate * (0.4 + 0.6 * this.g.fx.quality) * (this.moving ? 1.4 : 1);
+    if (this.auraAcc < 1) return;
+    const n = Math.floor(this.auraAcc);
+    this.auraAcc -= n;
+    const idx = Number(this.weapon.frame.name.slice(1)) || 0;
+    const a = (idx * 5 * Math.PI) / 180;
+    const dx = Math.cos(a) * this.facing;
+    const dy = Math.sin(a);
+    const len = this.weapon.frame.width / 2 - 2;
+    for (let i = 0; i < n; i++) {
+      const t = 0.25 + Math.random() * 0.75;
+      this.aura.emitParticleAt(this.weapon.x + dx * len * t, this.weapon.y + dy * len * t, 1);
     }
   }
 
@@ -438,6 +490,7 @@ export class Player {
     this.sprite.destroy();
     this.weapon.destroy();
     this.weaponGlow.destroy();
+    this.aura?.destroy();
     this.shadow.destroy();
     this.bar.destroy();
     this.follow.destroy();

@@ -9,6 +9,10 @@ ramp. Animations stay exactly in step with the hero's sheet and player.bones.jso
 
 Writes public/assets/sprites/skin-<hero>-<skin>.png/.json. The ids here must match
 src/game/cosmetics.ts.
+
+Weapon skins the same way: the held weapon's 72-step rotation sheet gradient-mapped along a weapon
+theme (wskin-<weapon>-<theme>.png/.json), and a small icon of every held weapon and weapon skin for
+the Skins page (wicon-<sheet>.png).
 """
 import colorsys
 import json
@@ -167,7 +171,90 @@ def build(hero, sheet, skin, theme):
     json.dump(meta, open(os.path.join(SPR, f'{name}.json'), 'w'), indent=1)
 
 
+# ------------------------------------------------------------------ weapon skins
+
+WTHEMES = {
+    'ember': ramp('3a0a04', '8a2008', 'e05a10', 'ffa030', 'fff0b0'),
+    'frost': ramp('0a2a4a', '1a5a9a', '4aa0e0', 'a0e0ff', 'ffffff'),
+    'venom': ramp('0a2a08', '1e5a10', '40a020', '90f040', 'e0ffb0'),
+    'void': ramp('0e0418', '3a1060', '7020c0', 'b060ff', 'f0d0ff'),
+    'soul': ramp('0a1a3a', '1a4a8a', '3a8ae0', '8ad0ff', 'e8f8ff'),
+    'holy': ramp('5a3a08', 'a07818', 'e0b840', 'fff0a0', 'ffffff'),
+    'blood': ramp('1a0204', '5a0810', 'a01020', 'e03040', 'ffb0a0'),
+    'storm': ramp('1a1e2a', '3a4258', '7a88a8', 'ffe040', 'ffffd0'),
+    'sakura': ramp('3a1028', '8a3060', 'd070a0', 'ffb0d0', 'ffffff'),
+    'tide': ramp('02141e', '0a3a4a', '1a7a80', '40e0d0', 'd0fff8'),
+    # black iron with white-hot edges
+    'ash': ramp('080608', '1e1a1e', '3a3034', 'ff5a10', 'ffd080'),
+    'blaze': ramp('6a2a08', 'e07a18', 'ffc850', 'fff6d8', 'ffffff'),
+    'prism': None,
+}
+
+# held weapon -> its two Store weapon themes (None: an existing Ash & Hollow sheet is used instead)
+HELD = {
+    'longsword': [], 'flame_shortsword': ['void'], 'frost_spear': ['ember', 'soul'], 'dagger': ['venom', 'void'],
+    'bridal_knife': ['sakura', 'soul'], 'bone_scythe': ['ember', 'venom'], 'cloudbreaker': ['storm', 'tide'],
+    'ashen_greatsword': ['holy', 'blood'], 'crossbow': ['holy', 'void'], 'elven_bow': ['frost', 'ember'],
+    'censer': ['ember', 'venom'], 'bone_staff': ['frost', 'blood'],
+}
+# every hero's achievement weapons
+ACH_WEAPONS = ['ash', 'blaze', 'prism']
+# held weapons that already have Ash & Hollow variants used as skins (they need icons too)
+EXISTING = ['flame_longsword', 'frost_longsword', 'frost_shortsword']
+
+
+def weapon_skin(held, theme):
+    src = Image.open(os.path.join(SPR, f'weapon-{held}.png')).convert('RGBA')
+    px = src.load()
+    w, h = src.size
+    cols = {px[x, y][:3] for y in range(h) for x in range(w) if px[x, y][3] and px[x, y][:3] != OUTLINE}
+    lo, hi = min(map(lum, cols)), max(map(lum, cols))
+    r = WTHEMES[theme]
+    n = w // 12
+    out = src.copy()
+    op = out.load()
+    for y in range(h):
+        for x in range(w):
+            p = px[x, y]
+            if not p[3] or p[:3] == OUTLINE:
+                continue
+            t = (lum(p[:3]) - lo) / ((hi - lo) or 1)
+            if r is None:
+                # a rainbow running along the blade (the same in every frame: by distance from the hand)
+                fx, fy = x % n - n // 2, y % n - n // 2
+                hue = ((fx * fx + fy * fy) ** 0.5 / (n / 2)) % 1
+                c = tuple(round(v * 255) for v in colorsys.hls_to_rgb(hue, 0.35 + 0.5 * t, 0.9))
+            else:
+                c = sample(r, t)
+            op[x, y] = (*c, p[3])
+    name = f'wskin-{held}-{theme}'
+    out.save(os.path.join(SPR, f'{name}.png'), optimize=True)
+    meta = json.load(open(os.path.join(SPR, f'weapon-{held}.json')))
+    meta.setdefault('meta', {})['image'] = f'{name}.png'
+    meta['meta']['app'] = 'tools/skins.py'
+    json.dump(meta, open(os.path.join(SPR, f'{name}.json'), 'w'), indent=1)
+    return name
+
+
+def weapon_icon(key):
+    """r63 (pointing up and right) of a weapon sheet, for the Skins page"""
+    meta = json.load(open(os.path.join(SPR, f'{key}.json')))
+    f = meta['frames']['r63']['frame']
+    im = Image.open(os.path.join(SPR, f'{key}.png')).convert('RGBA').crop((f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h']))
+    im = im.crop(im.getbbox() or (0, 0, f['w'], f['h']))
+    im.save(os.path.join(SPR, f'wicon-{key}.png'), optimize=True)
+
+
 if __name__ == '__main__':
+    n = 0
+    for held, themes in HELD.items():
+        weapon_icon(f'weapon-{held}')
+        for theme in themes + ACH_WEAPONS:
+            weapon_icon(weapon_skin(held, theme))
+            n += 1
+    for key in EXISTING:
+        weapon_icon(f'weapon-{key}')
+    print('weapons', n)
     n = 0
     for hero, (sheet, skins) in HEROES.items():
         for skin, theme in skins:

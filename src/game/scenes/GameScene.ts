@@ -25,7 +25,7 @@ import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
 import { ach } from '../achievements';
-import { equippedFx, sheetFor, useCos } from '../cosmetics';
+import { equippedFx, sheetFor, useCos, weaponFor } from '../cosmetics';
 import { ensureAnims, loadSheet, queueSheet } from '../gfx/sheets';
 import { playLevelUp } from '../gfx/levelUpFx';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
@@ -127,7 +127,10 @@ export class GameScene extends Phaser.Scene {
 
   /** a run's hero wears their equipped outfit from the first frame */
   preload() {
-    if (this.cfg.charId) queueSheet(this, sheetFor(this.cfg.charId));
+    if (!this.cfg.charId) return;
+    queueSheet(this, sheetFor(this.cfg.charId));
+    const w = weaponFor(this.cfg.charId);
+    if (w) queueSheet(this, w.sheet);
   }
 
   /** the equipped outfit and spell effect, put on now (also mid-run, from the pause menu) */
@@ -136,11 +139,24 @@ export class GameScene extends Phaser.Scene {
     this.fx.setTheme(equippedFx('spell'));
     this.player.setWeaponTint(this.fx.theme ? themeLight(this.fx.theme) : null);
     if (this.attract) return;
-    const want = sheetFor(this.player.char.id);
+    // the player these sheets are for: a restart before a load finishes makes a new one
+    const pl = this.player;
+    const want = sheetFor(pl.char.id);
     if (want !== this.player.sheet)
       loadSheet(this, want, () => {
-        if (this.sys.isActive() && this.player && sheetFor(this.player.char.id) === want) this.player.setSheet(want);
+        if (this.player === pl && sheetFor(pl.char.id) === want) pl.setSheet(want);
       });
+    const w = weaponFor(pl.char.id);
+    if (!w) pl.setWeaponSkin(null, null);
+    else
+      loadSheet(
+        this,
+        w.sheet,
+        () => {
+          if (this.player === pl && weaponFor(pl.char.id)?.sheet === w.sheet) pl.setWeaponSkin(w.sheet, w.wfx);
+        },
+        false,
+      );
   }
 
   /** the equipped level-up effect */

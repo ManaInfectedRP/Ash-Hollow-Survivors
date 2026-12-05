@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CHARACTERS } from '../game/data/characters';
-import { COSMETICS, IAP_MODE, KINDS, PACKS, cosById, isOwned, outfitSheet, outfitsFor, useCos, type CosKind, type CosmeticDef } from '../game/cosmetics';
+import { COSMETICS, IAP_MODE, KINDS, PACKS, PER_HERO, cosById, isOwned, outfitSheet, outfitsFor, useCos, weaponSheet, type CosKind, type CosmeticDef } from '../game/cosmetics';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { useMeta } from '../game/meta';
 import { sfx } from '../game/systems/Sfx';
@@ -24,6 +24,22 @@ export function CosPreview({ def, heroId, scale = 2 }: { def: CosmeticDef | null
   const hero = CHARACTERS.find((c) => c.id === heroId) ?? CHARACTERS[0];
   if (!def || def.kind === 'outfit') return <Portrait sheet={def ? outfitSheet(def, heroId) : hero.sheet} scale={scale} />;
   const [a, b] = def.colors;
+  if (def.kind === 'weapon') {
+    // the weapon (or the hero's own, for the plain card) over a glow in its colors
+    const key = def.wfx ? weaponSheet(def, heroId) : `weapon-${hero.held}`;
+    return (
+      <span className={`cos-fx weapon wfx-${def.wfx ?? 'none'}`} style={{ '--a': a, '--b': b, width: 48 * scale, height: 32 * scale } as React.CSSProperties}>
+        <img src={`assets/sprites/wicon-${key}.png`} alt="" draggable={false} />
+        {def.wfx && (
+          <>
+            <i />
+            <i />
+            <i />
+          </>
+        )}
+      </span>
+    );
+  }
   return (
     <span className={`cos-fx ${def.kind} ${def.id.replace(':', '-')}`} style={{ '--a': a, '--b': b, width: 48 * scale, height: 32 * scale } as React.CSSProperties}>
       <i />
@@ -75,7 +91,7 @@ const firstOwnedHero = () => {
 
 /** the cosmetics for one kind (and hero, for outfits) */
 function itemsFor(kind: CosKind, hero: string) {
-  return kind === 'outfit' ? outfitsFor(hero) : COSMETICS.filter((c) => c.kind === kind);
+  return PER_HERO.includes(kind) ? outfitsFor(hero, kind) : COSMETICS.filter((c) => c.kind === kind);
 }
 
 // ------------------------------------------------------------------ Store: buy
@@ -92,7 +108,7 @@ export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
   return (
     <>
       <KindTabs kind={kind} setKind={setKind} />
-      {kind === 'outfit' && <HeroPick hero={hero} setHero={setHero} />}
+      {PER_HERO.includes(kind) && <HeroPick hero={hero} setHero={setHero} />}
       <div className="cos-grid">
         {items.map((d) => {
           const owned = isOwned(d.id);
@@ -188,7 +204,8 @@ export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroI
   useCos((s) => s.achUnlocked);
   const equip = useCos((s) => s.equip);
   const items = itemsFor(kind, hero);
-  const current = kind === 'outfit' ? (equipped.outfit[hero] ?? null) : equipped[kind];
+  const current = kind === 'outfit' || kind === 'weapon' ? (equipped[kind][hero] ?? null) : equipped[kind];
+  const heroName = CHARACTERS.find((c) => c.id === hero)?.name;
   const blurb = KINDS.find((k) => k.id === kind)!.blurb;
   const ownedCount = COSMETICS.filter((c) => isOwned(c.id)).length;
   const name = (id: string | null) => (id ? cosById.get(id)?.name : null);
@@ -206,15 +223,15 @@ export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroI
       </p>
       <EmberBank />
       <KindTabs kind={kind} setKind={setKind} />
-      {kind === 'outfit' && !heroId && <HeroPick hero={hero} setHero={setHero} />}
+      {PER_HERO.includes(kind) && !heroId && <HeroPick hero={hero} setHero={setHero} />}
       <p className="cos-blurb">
-        {blurb} <b>Wearing: {name(current) ?? (kind === 'outfit' ? 'their own' : 'the plain one')}</b>
+        {blurb} <b>Wearing: {name(current) ?? (PER_HERO.includes(kind) ? 'their own' : 'the plain one')}</b>
       </p>
       <div className="cos-grid">
         <button className={`cos-card owned ${current === null ? 'on' : ''}`} onClick={() => wear(null)}>
           <CosPreview def={kind === 'outfit' ? null : { id: `${kind}:plain`, kind, name: '', desc: '', colors: kind === 'levelup' ? ['#a07828', '#ffe080'] : ['#5ab8ff', '#ffc060'] }} heroId={hero} />
-          <b className="cos-name">{kind === 'outfit' ? 'Default' : 'Plain'}</b>
-          <span className="cos-desc">{kind === 'outfit' ? `The ${CHARACTERS.find((c) => c.id === hero)?.name}'s own look.` : 'As the game made it.'}</span>
+          <b className="cos-name">{PER_HERO.includes(kind) ? 'Default' : 'Plain'}</b>
+          <span className="cos-desc">{kind === 'outfit' ? `The ${heroName}'s own look.` : kind === 'weapon' ? `The ${heroName}'s own weapon.` : 'As the game made it.'}</span>
           <span className="cos-state">{current === null ? '● Equipped' : 'Equip'}</span>
         </button>
         {items.map((d) => {
