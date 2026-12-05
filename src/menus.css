@@ -756,6 +756,52 @@ button.cos-card:hover:not(:disabled) {
   color: var(--muted);
 }
 
+/* the holidays: a tag on their cards, a tint behind them, and a banner over the Store */
+.cos-season {
+  font-size: 10px;
+  color: var(--muted);
+}
+.cos-season.live {
+  color: #ffe6a0;
+}
+.cos-card.season-xmas {
+  background: linear-gradient(rgba(120, 16, 24, 0.45), var(--panel) 70%);
+}
+.cos-card.season-easter {
+  background: linear-gradient(rgba(170, 120, 170, 0.3), var(--panel) 70%);
+}
+.cos-card.season-midsummer {
+  background: linear-gradient(rgba(40, 90, 200, 0.35), var(--panel) 70%);
+}
+.cos-card.season-halloween {
+  background: linear-gradient(rgba(200, 90, 10, 0.32), var(--panel) 70%);
+}
+.season-banner {
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 3px;
+  font-size: 12px;
+  text-align: center;
+  width: min(760px, 100%);
+  box-sizing: border-box;
+}
+.season-banner b {
+  color: var(--gold);
+}
+.season-banner.season-xmas {
+  background: repeating-linear-gradient(-45deg, rgba(200, 30, 40, 0.35) 0 10px, rgba(255, 255, 255, 0.08) 10px 20px);
+}
+.season-banner.season-easter {
+  background: linear-gradient(90deg, rgba(240, 168, 208, 0.3), rgba(168, 216, 240, 0.3), rgba(208, 240, 168, 0.3));
+}
+.season-banner.season-midsummer {
+  background: linear-gradient(90deg, rgba(42, 106, 216, 0.4), rgba(255, 208, 48, 0.3));
+}
+.season-banner.season-halloween {
+  background: linear-gradient(90deg, rgba(255, 122, 16, 0.35), rgba(90, 30, 140, 0.4));
+}
+
 /* level-up and spell effect previews: a little loop in the effect's colors */
 .cos-fx {
   position: relative;

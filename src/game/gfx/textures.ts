@@ -19,6 +19,30 @@ function radial(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number
   ctx.fill();
 }
 
+/** a small pixel sprite from rows of palette letters ('.' clear) */
+function pixels(scene: Phaser.Scene, key: string, rows: string[], pal: Record<string, string>) {
+  canvas(scene, key, rows[0].length, rows.length, (c) => {
+    rows.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === '.') return;
+        c.fillStyle = pal[ch];
+        c.fillRect(x, y, 1, 1);
+      }),
+    );
+  });
+}
+
+const O = '#110d16';
+const HOLIDAY_SPRITES: [string, string[], Record<string, string>][] = [
+  ['hx-gift-r', ['..y.y..', '.oyyyo.', 'ooooooo', 'orryrro', 'orryrro', 'oRRyRRo', 'ooooooo'], { o: O, r: '#d81e28', R: '#8a1018', y: '#ffd040' }],
+  ['hx-gift-g', ['..r.r..', '.orrro.', 'ooooooo', 'oggrggo', 'oggrggo', 'oGGrGGo', 'ooooooo'], { o: O, g: '#3aa040', G: '#1e6a20', r: '#e02a2a' }],
+  ['hx-snow', ['..w..', 'w.w.w', '.www.', 'w.w.w', '..w..'], { w: '#ffffff' }],
+  ['hx-egg', ['..oo..', '.owwo.', 'owwwwo', 'occcco', 'owwwwo', '.owwo.', '..oo..'], { o: O, w: '#ffffff', c: '#d8d8e0' }],
+  ['hx-feather', ['...w', '..ww', '.ww.', 'ww..', 'w...'], { w: '#ffffff' }],
+  ['hx-flower', ['.w.w.', 'wwyww', '.wyw.', 'wwyww', '.w.w.'], { w: '#ffffff', y: '#ffd030' }],
+  ['hx-bat', ['o.......o', 'oo.o.o.oo', 'ooooooooo', '.oooroo..', '..o...o..'].map((r) => r.replace(/r/g, 'e')), { o: '#1a1220', e: '#ff4020' }],
+];
+
 export function buildTextures(scene: Phaser.Scene) {
   canvas(scene, 'px', 2, 2, (c) => {
     c.fillStyle = '#fff';
@@ -107,6 +131,8 @@ export function buildTextures(scene: Phaser.Scene) {
       [1, 'rgba(255,255,255,0)'],
     ]);
   });
+  // the holiday level-up effects' little sprites (white parts take the tint)
+  for (const [key, rows, pal] of HOLIDAY_SPRITES) pixels(scene, key, rows, pal);
   canvas(scene, 'eshot', 10, 10, (c) => {
     radial(c, 5, 5, 5, [
       [0, '#ffe6ff'],

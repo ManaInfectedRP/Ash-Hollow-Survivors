@@ -249,6 +249,23 @@ The hardest achievements unlock skins that can't be bought:
 | Blazing Soul (level 100) | Blazing Soul weapon, every hero |
 | Thrice Reforged (prestige a spell 3 times) | Thrice-Forged weapon (rainbow), every hero |
 
+### Holiday skins
+
+Four holidays sell their own cosmetics, **only in their month** (by the player's clock; Easter is the
+month Easter Sunday falls in). Bought ones are kept for good and can be worn all year; the Store shows
+the holiday's things first, with a banner and the days left, and the rest as "back in <month>".
+
+| Holiday | Month | Outfits (every hero) | Weapon | Level-up | Spell effect |
+|---|---|---|---|---|---|
+| 🎄 Christmas | December | Santa, Reindeer, Yeti (drawn 25% bigger), Grinch | Candy Cane | Snowfall (presents and snow) | Candy Cane (red, white, a touch of green) |
+| 🥚 Easter | Easter's month | Easter Chick, Painted Egg, Easter Bunny | Painted Egg | Egg Hunt | Pastel |
+| 🌼 Midsummer | June | Flower Crown, Folk Dress, Midnight Sun | Maypole | Maypole Dance | Midsummer (blue and yellow) |
+| 🎃 Halloween | October | Pumpkin Head, Skeleton, Vampire, Witch | Jack-o'-Blade | Bat Swarm | Hallowed |
+
+Holiday outfits and weapons are made by `python tools/holiday.py`: the hero's sheet gradient-mapped,
+then a hat, antlers, ears, beard or a whole new head drawn on the head in every frame; weapons get
+stripes running out from the hand. The holidays are in `src/game/seasons.ts`.
+
 The **Skins** page (main menu, and the pause menu mid-run) puts them on: an outfit and a weapon per
 hero, one level-up and one spell effect for all. A weapon skin's own colors win over the spell
 effect's tint on the weapon in hand. A change shows at once, in a run too (an outfit not yet loaded
@@ -314,7 +331,8 @@ With `?debug` a ☠ button sits in the bottom-left corner; it and `` ` `` / F2 o
 - **Run**: level +1 / +10, max all spells (fills the grimoire with the hero's spells), full heal, kill
   all, kill bosses, skip a minute, +1,000 gold, open a chest, drop an Ember Shard, spawn any boss, start
   any event, die now
-- **Account**: +10,000 banked gold, +5,000 Embers, every hero, every cosmetic
+- **Account**: +10,000 banked gold, +5,000 Embers, every hero, every cosmetic, and which holiday the
+  Store sells (the calendar, none, or any one of them)
 
 A run that uses any cheat (Achievement skins aside) gets a banner, no achievements and no Top 10.
 
@@ -336,6 +354,7 @@ src/
     scenes/     BootScene (loads the shared assets), GameScene (one run, or the title's attract mode)
     meta.ts     gold bank, shop, unlocked heroes (localStorage)
     cosmetics.ts  Embers, outfits, level-up and spell effects, what's worn (localStorage)
+    seasons.ts  the holidays and their months (holiday cosmetics are sold only then)
   components/   React UI: Title, Shop, Hud, LevelUp, Pause, GameOver, TouchStick, spellIcons
   stores/       zustand store shared by Phaser and React
 public/assets/  copied from the Ash & Hollow repo (sprites, atlas items/props, audio)

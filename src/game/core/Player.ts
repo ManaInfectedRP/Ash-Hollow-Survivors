@@ -107,6 +107,8 @@ export class Player {
   private wfx: WeaponFx | null = null;
   private aura: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private auraAcc = 0;
+  /** how much bigger the outfit draws the hero (the Yeti): looks only, the hitbox stays */
+  private size = 1;
   private shadow: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
   private bones: Record<string, Bone>;
@@ -146,6 +148,14 @@ export class Player {
     this.sprite.stop();
     this.sprite.setTexture(key, frame);
     if (!this.dead) this.sprite.play(`${key}-${this.moving ? 'run' : 'idle'}`);
+  }
+
+  /** draw the hero (and the weapon in hand, and the shadow) this much bigger */
+  setSize(k: number) {
+    this.size = k;
+    this.sprite.setScale(k);
+    this.shadow.setScale(1.1 * k, k);
+    this.placeWeapon();
   }
 
   /** the equipped spell effect colors the weapon in hand and lights it from behind (null: none) */
@@ -451,15 +461,16 @@ export class Player {
     }
     const fw = s.frame.width;
     const fh = s.frame.height;
-    const lx = b.x + 0.5 - fw / 2 + (this.char.holdForward ?? 0);
+    const k = this.size;
+    const lx = (b.x + 0.5 - fw / 2 + (this.char.holdForward ?? 0)) * k;
     // staves and bows keep their own angle, swaying a little with the rig's
     const hold = this.char.holdAngle;
     const a = hold === undefined ? b.a : hold + (b.a - 70) * 0.15;
     const idx = (((Math.round(a / 5) % 72) + 72) % 72) | 0;
     this.weapon
       .setFrame(`r${idx}`)
-      .setPosition(s.x + lx * this.facing, s.y - fh + b.y + 0.5)
-      .setScale(this.facing, 1)
+      .setPosition(s.x + lx * this.facing, s.y + (-fh + b.y + 0.5) * k)
+      .setScale(this.facing * k, k)
       .setAlpha(s.alpha)
       .setVisible(true);
     if (this.glowOn) {
@@ -479,7 +490,7 @@ export class Player {
     const a = (idx * 5 * Math.PI) / 180;
     const dx = Math.cos(a) * this.facing;
     const dy = Math.sin(a);
-    const len = this.weapon.frame.width / 2 - 2;
+    const len = (this.weapon.frame.width / 2 - 2) * this.size;
     for (let i = 0; i < n; i++) {
       const t = 0.25 + Math.random() * 0.75;
       this.aura.emitParticleAt(this.weapon.x + dx * len * t, this.weapon.y + dy * len * t, 1);

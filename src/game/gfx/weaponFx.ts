@@ -37,4 +37,8 @@ export const WEAPON_AURA: Record<WeaponFx, WeaponAura> = {
   ash: { glow: 0xff5a10, rate: 16, cfg: base([0xffd080, 0xff5a10, 0x3a3034], [-35, -12], [400, 900]) },
   blaze: { glow: 0xffe0a0, rate: 16, cfg: base([0xffffff, 0xfff6d8, 0xffc850], [-45, -20], [300, 600]) },
   prism: { glow: 0xffffff, rate: 16, cfg: base([0xff4060, 0xffc040, 0x60ff80, 0x40d0ff, 0xa060ff, 0xff60e0], [-30, -8], [400, 800]) },
+  candy: { glow: 0xff4050, rate: 9, cfg: base([0xffffff, 0xf0f6ff, 0xff4050], [8, 22], [700, 1200], { speedX: { min: -14, max: 14 }, blendMode: 'NORMAL' }) },
+  eggshell: { glow: 0xffc0e0, rate: 9, cfg: base([0xffb0d8, 0xa8d8f0, 0xd0f0a8, 0xfff0a0], [-20, 10], [500, 900], { speedX: { min: -20, max: 20 }, blendMode: 'NORMAL' }) },
+  maypole: { glow: 0xffe060, rate: 8, cfg: base([0x4a8aff, 0xffd030, 0xffffff, 0x70d050], [6, 20], [700, 1200], { speedX: { min: -16, max: 6 }, blendMode: 'NORMAL' }) },
+  jack: { glow: 0xff7a10, rate: 13, cfg: base([0xffc060, 0xff7a10, 0x9a40ff, 0x60ff60], [-40, -15], [350, 700]) },
 };

@@ -104,9 +104,12 @@ def is_accent(c):
     return s > 0.5 and l > 0.4
 
 
-def build(hero, sheet, skin, theme):
-    base, accent, sparkle = THEMES[theme]
-    src = Image.open(os.path.join(SPR, f'player-{sheet}.png')).convert('RGBA')
+def cloth_table(src, base, accent, second=None):
+    """
+    color -> new color for a whole player sheet: the cloth along `base` (or, for the parts in
+    another hue than the main one, along `second`: by default a darker, greyer `base`), the bright
+    trim along `accent`. Outline and skin are left out. Returns (table, trim colors, lo, hi).
+    """
     px = src.load()
     w, h = src.size
     # the cloth's brightness range over the whole sheet, so each ramp is used end to end
@@ -116,7 +119,7 @@ def build(hero, sheet, skin, theme):
     lo, hi = min(map(lum, cloth)), max(map(lum, cloth))
     tlo, thi = (min(map(lum, trim)), max(map(lum, trim))) if trim else (0, 1)
     # the cloth's main hue (most pixels): it takes the base ramp; the other parts (belts, boots,
-    # a cape of another color) take a darker, greyer second ramp, so the outfit stays two-tone
+    # a cape of another color) take the second ramp, so the outfit stays two-tone
     count = {}
     for y in range(h):
         for x in range(w):
@@ -130,8 +133,9 @@ def build(hero, sheet, skin, theme):
             b = int(hh * 12) % 12
             hues[b] = hues.get(b, 0) + k
     main = max(hues, key=hues.get) if hues else None
-    second = [tuple(round(a * 0.55 + g * 0.45) for a, g in zip(col, (lum(col) * 200,) * 3)) for col in base]
-    second = [tuple(round(v * 0.8) for v in col) for col in second]
+    if second is None:
+        second = [tuple(round(a * 0.55 + g * 0.45) for a, g in zip(col, (lum(col) * 200,) * 3)) for col in base]
+        second = [tuple(round(v * 0.8) for v in col) for col in second]
 
     def is_main(c):
         hh, ll, ss = colorsys.rgb_to_hls(*(v / 255 for v in c))
@@ -148,6 +152,15 @@ def build(hero, sheet, skin, theme):
         else:
             t = (lum(c) - lo) / ((hi - lo) or 1)
             table[c] = sample(base if is_main(c) else second, t)
+    return table, set(trim), lo, hi
+
+
+def build(hero, sheet, skin, theme):
+    base, accent, sparkle = THEMES[theme]
+    src = Image.open(os.path.join(SPR, f'player-{sheet}.png')).convert('RGBA')
+    px = src.load()
+    w, h = src.size
+    table, trim, lo, hi = cloth_table(src, base, accent)
     out = src.copy()
     op = out.load()
     rng = random.Random(f'{hero}-{skin}')

@@ -115,6 +115,69 @@ export const LEVEL_UP_FX: Record<string, Play> = {
       fx.shake(0.3);
     });
   },
+
+  // ---- the holiday ones
+  'lvl:presents': (fx, x, y, later) => {
+    fx.flash(x, y, 10, 90, 0xffffff, 0.4, 0.8);
+    fx.ring(x, y, 10, 130, 0xff4050, 0.5, 0.9);
+    later(90, () => fx.ring(x, y, 10, 110, 0x40c060, 0.45, 0.8));
+    // presents tossed out all around...
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + Math.random() * 0.4;
+      const v = 120 + Math.random() * 60;
+      fx.sprite(x, y - 6, i % 2 ? 'hx-gift-g' : 'hx-gift-r', 1.4, 0xffffff, 0.9, Math.cos(a) * v, Math.sin(a) * v - 30);
+    }
+    // ...and snow coming down
+    for (let i = 0; i < 22; i++)
+      later(i * 25, () => {
+        const a = Math.random() * TAU;
+        const d = Math.random() * 110;
+        fx.sprite(x + Math.cos(a) * d, y + Math.sin(a) * d - 60, 'hx-snow', 1 + Math.random() * 0.6, 0xffffff, 1.1, (Math.random() - 0.5) * 30, 50 + Math.random() * 30);
+      });
+  },
+
+  'lvl:egghunt': (fx, x, y, later) => {
+    const pastel = [0xffb0d8, 0xa8d8f0, 0xd0f0a8, 0xfff0a0, 0xd8b8ff];
+    fx.flash(x, y, 10, 90, 0xfff6c8, 0.4, 0.8);
+    fx.ring(x, y, 10, 120, 0xffb0d8, 0.5, 0.8);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU;
+      fx.sprite(x, y - 6, 'hx-egg', 1.5, pastel[i % pastel.length], 0.9, Math.cos(a) * 150, Math.sin(a) * 150);
+    }
+    later(120, () => {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * TAU;
+        const v = 60 + Math.random() * 90;
+        fx.sprite(x, y - 6, 'hx-feather', 1.3, i % 3 ? 0xfff6a0 : 0xffffff, 1, Math.cos(a) * v, Math.sin(a) * v - 20);
+      }
+    });
+  },
+
+  'lvl:maypole': (fx, x, y, later) => {
+    fx.flash(x, y, 10, 90, 0xfff0a0, 0.4, 0.8);
+    // two spirals of flowers winding out: blue one way, yellow the other
+    for (let i = 0; i < 16; i++)
+      later(i * 28, () => {
+        const a = (i / 16) * TAU * 1.5;
+        fx.sprite(x, y - 6, 'hx-flower', 1.4, 0x6a9cff, 0.8, Math.cos(a) * 140, Math.sin(a) * 140);
+        fx.sprite(x, y - 6, 'hx-flower', 1.4, 0xffe040, 0.8, Math.cos(-a + Math.PI) * 140, Math.sin(-a + Math.PI) * 140);
+      });
+    later(200, () => fx.ring(x, y, 10, 130, 0xffd030, 0.5, 0.8));
+    later(300, () => fx.ring(x, y, 10, 110, 0x4a8aff, 0.5, 0.8));
+  },
+
+  'lvl:bats': (fx, x, y, later) => {
+    fx.flash(x, y, 20, 120, 0xff7a10, 0.45, 0.8);
+    fx.ring(x, y, 10, 140, 0xff7a10, 0.55, 1);
+    fx.decal(x, y, 60, 0x1a0a20, 0.8, 0.7, 0);
+    for (let i = 0; i < 16; i++)
+      later(i * 22, () => {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+        const v = 110 + Math.random() * 90;
+        fx.sprite(x, y - 8, 'hx-bat', 1.2 + Math.random() * 0.5, 0xffffff, 0.9 + Math.random() * 0.3, Math.cos(a) * v, Math.sin(a) * v);
+      });
+    later(160, () => fx.ring(x, y, 10, 110, 0x9a40ff, 0.5, 0.8));
+  },
 };
 
 export function playLevelUp(id: string | null, fx: Fx, x: number, y: number, later: (ms: number, fn: () => void) => void) {

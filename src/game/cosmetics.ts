@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { CHARACTERS } from './data/characters';
 import { useCheats } from './cheats';
+import { calendarSeason, type Season } from './seasons';
 
 /**
  * Cosmetics: outfits, level-up effects and spell effects. They change how a run looks and never how
@@ -8,7 +9,8 @@ import { useCheats } from './cheats';
  * achievement) or unlocked by the hardest achievements. Saved in localStorage.
  *
  * Outfit sheets are made by tools/skins.py: skin-<hero>-<skin>.png/.json, the hero's own frames
- * repainted, so they animate exactly like the hero.
+ * repainted, so they animate exactly like the hero. The holiday outfits (tools/holiday.py) are sold
+ * only in their holiday's month (seasons.ts), and kept for good once bought.
  */
 export type CosKind = 'outfit' | 'weapon' | 'levelup' | 'spell';
 
@@ -19,7 +21,10 @@ export const PER_HERO: CosKind[] = ['outfit', 'weapon'];
  * What a weapon skin sheds along the blade (Player draws it), and its glow. Ids match the weapon
  * themes of tools/skins.py.
  */
-export type WeaponFx = 'ember' | 'frost' | 'venom' | 'void' | 'soul' | 'holy' | 'blood' | 'storm' | 'sakura' | 'tide' | 'ash' | 'blaze' | 'prism';
+export type WeaponFx =
+  | 'ember' | 'frost' | 'venom' | 'void' | 'soul' | 'holy' | 'blood' | 'storm' | 'sakura' | 'tide' | 'ash' | 'blaze' | 'prism'
+  // the holiday ones (tools/holiday.py): stripes out from the hand
+  | 'candy' | 'eggshell' | 'maypole' | 'jack';
 
 export interface CosmeticDef {
   id: string;
@@ -40,6 +45,10 @@ export interface CosmeticDef {
   sheet?: string;
   /** swatch for the Skins page: [main, accent] */
   colors: [string, string];
+  /** a holiday's: sold only in its month */
+  season?: Season;
+  /** outfit: the hero is drawn this much bigger (the Yeti) */
+  scale?: number;
 }
 
 export const KINDS: { id: CosKind; name: string; blurb: string }[] = [
@@ -53,6 +62,25 @@ const OUTFIT_PRICE = 800;
 const WEAPON_PRICE = 650;
 const LEVELUP_PRICE = 500;
 const SPELL_PRICE = 650;
+const HOLIDAY = { outfit: 900, weapon: 700, levelup: 600, spell: 700 };
+
+/** the holiday outfits every hero can wear: [skin id, name, desc, main, accent, season, scale?] (ids match tools/holiday.py) */
+const HOLIDAY_OUTFITS: [string, string, string, string, string, Season, number?][] = [
+  ['santa', 'Santa', 'Red coat, white trim, a hat and a beard to match.', '#b81a24', '#ffffff', 'xmas'],
+  ['reindeer', 'Reindeer', 'Antlers, a red scarf and a nose that glows.', '#7a4218', '#e03a3a', 'xmas'],
+  ['yeti', 'Yeti', 'White fur from head to foot. The Yeti stands a head taller than the rest.', '#e8eef6', '#5ab0ff', 'xmas', 1.25],
+  ['grinch', 'Grinch', 'Green fur, a stolen Santa coat and a nasty grin.', '#4a8a28', '#e03a3a', 'xmas'],
+  ['chick', 'Easter Chick', 'Fluffy, yellow and freshly hatched.', '#f0c820', '#ff8a10', 'easter'],
+  ['paintedegg', 'Painted Egg', 'Pastel stripes and a cap of eggshell.', '#f0a8d0', '#a8d8f0', 'easter'],
+  ['easterbunny', 'Easter Bunny', 'White fur, pink nose, ears up.', '#eceaf4', '#ffa0c0', 'easter'],
+  ['flowercrown', 'Flower Crown', 'White linen and a crown of summer flowers.', '#f8f8f0', '#4a8aff', 'midsummer'],
+  ['folkdrakt', 'Folk Dress', 'Blue and yellow, a red band and a red ribbon.', '#2050b0', '#ffd030', 'midsummer'],
+  ['midnightsun', 'Midnight Sun', 'A straw hat, shades and a coral summer coat.', '#e86a50', '#1a9090', 'midsummer'],
+  ['pumpkinhead', 'Pumpkin Head', 'A carved head that glows from inside.', '#e06a10', '#3e1a5c', 'halloween'],
+  ['skeleton', 'Skeleton', 'Black cloth and bare bones.', '#18141c', '#eee8d6', 'halloween'],
+  ['vampire', 'Vampire', 'Pale, fanged, and dressed for the night.', '#22121c', '#e01a2a', 'halloween'],
+  ['witch', 'Witch', 'A tall hat, green skin and violet robes.', '#3a1a5a', '#80f040', 'halloween'],
+];
 
 /** each hero's two Store outfits: [skin id, name, main, accent] (ids match tools/skins.py) */
 const HERO_OUTFITS: Record<string, [string, string, string, string][]> = {
@@ -73,6 +101,7 @@ const HERO_OUTFITS: Record<string, [string, string, string, string][]> = {
 const WFX_WORD: Record<WeaponFx, string> = {
   ember: 'embers', frost: 'frost', venom: 'venom', void: 'void sparks', soul: 'souls', holy: 'holy light', blood: 'blood',
   storm: 'sparks of lightning', sakura: 'petals', tide: 'sea spray', ash: 'ash and cinders', blaze: 'light', prism: 'every color',
+  candy: 'snowflakes', eggshell: 'feathers', maypole: 'petals', jack: 'ghostly flames',
 };
 
 /** each hero's two Store weapons: [id, name, theme, main, accent, existing sheet?] */
@@ -108,6 +137,18 @@ export const COSMETICS: CosmeticDef[] = [
   // ---- outfits for every hero, from the hardest achievements
   { id: 'outfit:blooddrowned', kind: 'outfit', skin: 'blooddrowned', name: 'Blood-Drowned', desc: 'Every hero. Slay the Ashen King on Bloodbath.', ach: 'kingBloodbath', colors: ['#5a0810', '#ff2020'] },
   { id: 'outfit:starless', kind: 'outfit', skin: 'starless', name: 'Starless Night', desc: 'Every hero. Reach 60:00 in the endless night.', ach: 'endless60', colors: ['#121636', '#a0c0ff'] },
+  // ---- holiday outfits for every hero, only in their month
+  ...HOLIDAY_OUTFITS.map<CosmeticDef>(([skin, name, desc, a, b, season, scale]) => ({
+    id: `outfit:${skin}`,
+    kind: 'outfit',
+    skin,
+    name,
+    desc: `Every hero. ${desc}`,
+    price: HOLIDAY.outfit,
+    season,
+    scale,
+    colors: [a, b],
+  })),
   { id: 'outfit:gildedflame', kind: 'outfit', skin: 'gildedflame', name: 'Gilded Flame', desc: 'Every hero. Slay the Ashen King with every hero.', ach: 'kingHeroesAll', colors: ['#d09a20', '#ffc040'] },
 
   // ---- weapons: two per hero in the Store
@@ -128,6 +169,11 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'weapon:ash', kind: 'weapon', wfx: 'ash', name: 'Tempered in Ash', desc: 'Every hero. Black iron, white-hot edges. Slay the Ashen King on Hard.', ach: 'kingHard', colors: ['#1e1a1e', '#ff5a10'] },
   { id: 'weapon:blaze', kind: 'weapon', wfx: 'blaze', name: 'Blazing Soul', desc: 'Every hero. A weapon of living light. Reach level 100 in one run.', ach: 'level100', colors: ['#e07a18', '#fff6d8'] },
   { id: 'weapon:prism', kind: 'weapon', wfx: 'prism', name: 'Thrice-Forged', desc: 'Every hero. Every color, hilt to tip. Prestige one spell three times.', ach: 'prestige3', colors: ['#ff40a0', '#40f0ff'] },
+  // ---- holiday weapons for every hero
+  { id: 'weapon:candy', kind: 'weapon', wfx: 'candy', name: 'Candy Cane', desc: 'Every hero. Red and white stripes; sheds snowflakes.', price: HOLIDAY.weapon, season: 'xmas', colors: ['#d81e28', '#ffffff'] },
+  { id: 'weapon:eggshell', kind: 'weapon', wfx: 'eggshell', name: 'Painted Egg', desc: 'Every hero. Pastel stripes; sheds feathers and confetti.', price: HOLIDAY.weapon, season: 'easter', colors: ['#f0a8d0', '#a8d8f0'] },
+  { id: 'weapon:maypole', kind: 'weapon', wfx: 'maypole', name: 'Maypole', desc: 'Every hero. Blue, yellow and green; sheds petals.', price: HOLIDAY.weapon, season: 'midsummer', colors: ['#2a6ad8', '#ffd030'] },
+  { id: 'weapon:jack', kind: 'weapon', wfx: 'jack', name: "Jack-o'-Blade", desc: 'Every hero. Orange and black; sheds ghostly flames.', price: HOLIDAY.weapon, season: 'halloween', colors: ['#ff7a10', '#1e1418'] },
 
   // ---- level-up effects
   { id: 'lvl:nova', kind: 'levelup', name: 'Ember Nova', desc: 'A ring of fire rolls out from you.', price: LEVELUP_PRICE, colors: ['#ff5a1a', '#ffc060'] },
@@ -136,6 +182,10 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'lvl:souls', kind: 'levelup', name: 'Soul Fountain', desc: 'A pillar of souls rises up and rains down.', price: LEVELUP_PRICE, colors: ['#3a8aff', '#a0f0ff'] },
   { id: 'lvl:venom', kind: 'levelup', name: 'Toxic Bloom', desc: 'A cloud of green venom bursts out.', price: LEVELUP_PRICE, colors: ['#3a8a20', '#9aff5a'] },
   { id: 'lvl:ashtide', kind: 'levelup', name: 'Ash Tide', desc: 'A black shockwave and a storm of ash. Slay 100,000 in one run.', ach: 'kills100k', colors: ['#1a1418', '#ff3050'] },
+  { id: 'lvl:presents', kind: 'levelup', name: 'Snowfall', desc: 'A burst of snow and wrapped presents.', price: HOLIDAY.levelup, season: 'xmas', colors: ['#d81e28', '#ffffff'] },
+  { id: 'lvl:egghunt', kind: 'levelup', name: 'Egg Hunt', desc: 'Painted eggs and feathers fly everywhere.', price: HOLIDAY.levelup, season: 'easter', colors: ['#f0a8d0', '#fff6a0'] },
+  { id: 'lvl:maypole', kind: 'levelup', name: 'Maypole Dance', desc: 'Blue and yellow flowers spin up around you.', price: HOLIDAY.levelup, season: 'midsummer', colors: ['#2a6ad8', '#ffd030'] },
+  { id: 'lvl:bats', kind: 'levelup', name: 'Bat Swarm', desc: 'A flock of bats bursts out under an orange flash.', price: HOLIDAY.levelup, season: 'halloween', colors: ['#1e1418', '#ff7a10'] },
   { id: 'lvl:eclipse', kind: 'levelup', name: 'Eclipse', desc: 'The sun goes dark around you, then flares. Slay 10,000,000 in total.', ach: 'life10m', colors: ['#000000', '#fff0b0'] },
 
   // ---- spell effects
@@ -145,10 +195,23 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'spell:gilded', kind: 'spell', name: 'Gilded', desc: 'Every spell shines gold.', price: SPELL_PRICE, colors: ['#e0a020', '#fff0a0'] },
   { id: 'spell:venom', kind: 'spell', name: 'Venomous', desc: 'Every spell drips toxic green.', price: SPELL_PRICE, colors: ['#40c020', '#c0ff80'] },
   { id: 'spell:bloodmoon', kind: 'spell', name: 'Blood Moon', desc: 'Every spell bleeds crimson. Slay the Ashen King in an Apocalypse horde.', ach: 'kingApocalypse', colors: ['#8a0010', '#ff4050'] },
+  { id: 'spell:candy', kind: 'spell', name: 'Candy Cane', desc: 'Every spell in red and white, with a touch of green.', price: HOLIDAY.spell, season: 'xmas', colors: ['#e01a2a', '#ffffff'] },
+  { id: 'spell:pastel', kind: 'spell', name: 'Pastel', desc: 'Every spell in soft Easter colors.', price: HOLIDAY.spell, season: 'easter', colors: ['#f0a8d0', '#a8d8f0'] },
+  { id: 'spell:midsummer', kind: 'spell', name: 'Midsummer', desc: 'Every spell in blue and yellow.', price: HOLIDAY.spell, season: 'midsummer', colors: ['#2a6ad8', '#ffd030'] },
+  { id: 'spell:hallow', kind: 'spell', name: 'Hallowed', desc: 'Every spell in pumpkin orange, violet and slime green.', price: HOLIDAY.spell, season: 'halloween', colors: ['#ff7a10', '#8a40e0'] },
   { id: 'spell:prism', kind: 'spell', name: 'Prismatic', desc: 'Every spell in every color at once. Slay 25,000,000 in total.', ach: 'life25m', colors: ['#ff40a0', '#40f0ff'] },
 ];
 
 export const cosById = new Map(COSMETICS.map((c) => [c.id, c]));
+
+/** the holiday the Store is in now (the calendar, or the cheat menu's pick) */
+export function seasonNow(): Season | null {
+  const o = useCheats.getState().season;
+  return o === 'auto' ? calendarSeason() : o === 'none' ? null : o;
+}
+
+/** can be bought now: not a holiday's, or its holiday is on */
+export const onSale = (def: CosmeticDef) => !def.season || def.season === seasonNow();
 
 /** the sheet an outfit gives a hero */
 export const outfitSheet = (def: CosmeticDef, heroId: string) => `skin-${heroId}-${def.skin}`;
@@ -272,7 +335,7 @@ export const useCos = create<CosState>((set, get) => {
     buy: (id) => {
       const def = cosById.get(id);
       const { embers, owned } = get();
-      if (!def || def.price === undefined || owned.includes(id) || embers < def.price) return false;
+      if (!def || def.price === undefined || owned.includes(id) || embers < def.price || !onSale(def)) return false;
       commit({ embers: embers - def.price, owned: [...owned, id] });
       return true;
     },
@@ -323,6 +386,13 @@ export function sheetFor(heroId: string) {
   const def = id ? cosById.get(id) : undefined;
   if (def && isOwned(def.id)) return outfitSheet(def, heroId);
   return c?.sheet ?? CHARACTERS[0].sheet;
+}
+
+/** how much bigger the hero's outfit draws them (1: as they are) */
+export function scaleFor(heroId: string) {
+  const id = useCos.getState().equipped.outfit[heroId];
+  const def = id ? cosById.get(id) : undefined;
+  return def && isOwned(def.id) ? (def.scale ?? 1) : 1;
 }
 
 /** the hero's equipped weapon skin (if still owned): its sheet and what it sheds */

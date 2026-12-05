@@ -25,7 +25,7 @@ import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
 import { ach } from '../achievements';
-import { equippedFx, sheetFor, useCos, weaponFor } from '../cosmetics';
+import { equippedFx, sheetFor, scaleFor, useCos, weaponFor } from '../cosmetics';
 import { ensureAnims, loadSheet, queueSheet } from '../gfx/sheets';
 import { playLevelUp } from '../gfx/levelUpFx';
 import { cheating, useCheats, type CheatAction } from '../cheats';
@@ -147,8 +147,12 @@ export class GameScene extends Phaser.Scene {
     const want = sheetFor(pl.char.id);
     if (want !== this.player.sheet)
       loadSheet(this, want, () => {
-        if (this.player === pl && sheetFor(pl.char.id) === want) pl.setSheet(want);
+        if (this.player === pl && sheetFor(pl.char.id) === want) {
+          pl.setSheet(want);
+          pl.setSize(scaleFor(pl.char.id));
+        }
       });
+    else pl.setSize(scaleFor(pl.char.id));
     const w = weaponFor(pl.char.id);
     if (!w) pl.setWeaponSkin(null, null);
     else

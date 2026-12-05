@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CHARACTERS } from '../game/data/characters';
-import { COSMETICS, IAP_MODE, KINDS, PACKS, PER_HERO, cosById, isOwned, outfitSheet, outfitsFor, useCos, weaponSheet, type CosKind, type CosmeticDef } from '../game/cosmetics';
+import { COSMETICS, IAP_MODE, KINDS, PACKS, PER_HERO, cosById, isOwned, onSale, outfitSheet, outfitsFor, seasonNow, useCos, weaponSheet, type CosKind, type CosmeticDef } from '../game/cosmetics';
+import { useCheats } from '../game/cheats';
+import { calendarSeason, daysLeft, nextMonthName, seasonById } from '../game/seasons';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { useMeta } from '../game/meta';
 import { sfx } from '../game/systems/Sfx';
@@ -89,9 +91,37 @@ const firstOwnedHero = () => {
   return last && chars.includes(last) ? last : chars[0] ?? CHARACTERS[0].id;
 };
 
-/** the cosmetics for one kind (and hero, for outfits) */
+/** the cosmetics for one kind (and hero, for outfits): the holiday's on sale first, past holidays' last */
 function itemsFor(kind: CosKind, hero: string) {
-  return PER_HERO.includes(kind) ? outfitsFor(hero, kind) : COSMETICS.filter((c) => c.kind === kind);
+  const list = PER_HERO.includes(kind) ? outfitsFor(hero, kind) : COSMETICS.filter((c) => c.kind === kind);
+  const rank = (d: CosmeticDef) => (!d.season ? 1 : onSale(d) ? 0 : isOwned(d.id) ? 1 : 2);
+  return [...list].sort((a, b) => rank(a) - rank(b));
+}
+
+/** how long a holiday's things are on sale: "27 days left" (or the cheat menu's pick) */
+const saleLeft = () => {
+  if (seasonNow() !== calendarSeason()) return 'cheat menu';
+  const n = daysLeft();
+  return n === 1 ? 'last day' : `${n} days left`;
+};
+
+/** a holiday cosmetic's tag: on sale now, or when it comes back */
+function SeasonTag({ def }: { def: CosmeticDef }) {
+  if (!def.season) return null;
+  const s = seasonById.get(def.season)!;
+  return <span className={`cos-season ${onSale(def) ? 'live' : ''}`}>{onSale(def) ? `${s.icon} ${s.name} · ${saleLeft()}` : `${s.icon} ${s.name} · back in ${nextMonthName(def.season)}`}</span>;
+}
+
+/** the holiday that's on, over the Store */
+function SeasonBanner() {
+  const id = seasonNow();
+  if (!id) return null;
+  const s = seasonById.get(id)!;
+  return (
+    <p className={`season-banner season-${id}`}>
+      {s.icon} <b>{s.name} is here!</b> Holiday outfits, weapons and effects are on sale this month only ({saleLeft()}). Bought ones are yours for good.
+    </p>
+  );
 }
 
 // ------------------------------------------------------------------ Store: buy
@@ -103,10 +133,12 @@ export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
   const embers = useCos((s) => s.embers);
   useCos((s) => s.owned);
   useCos((s) => s.achUnlocked);
+  useCheats((s) => s.season);
   const buy = useCos((s) => s.buy);
   const items = itemsFor(kind, hero);
   return (
     <>
+      <SeasonBanner />
       <KindTabs kind={kind} setKind={setKind} />
       {PER_HERO.includes(kind) && <HeroPick hero={hero} setHero={setHero} />}
       <div className="cos-grid">
@@ -114,14 +146,17 @@ export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
           const owned = isOwned(d.id);
           const can = !owned && d.price !== undefined && embers >= d.price;
           return (
-            <div key={d.id} className={`cos-card ${owned ? 'owned' : ''} ${d.ach ? 'ach' : ''}`}>
+            <div key={d.id} className={`cos-card ${owned ? 'owned' : ''} ${d.ach ? 'ach' : ''} ${d.season ? `season season-${d.season}` : ''} ${!owned && !onSale(d) ? 'locked' : ''}`}>
               <CosPreview def={d} heroId={hero} />
               <b className="cos-name">{d.name}</b>
+              <SeasonTag def={d} />
               <span className="cos-desc">{d.desc}</span>
               {owned ? (
                 <span className="cos-state">✔ Owned · wear it in Skins</span>
               ) : d.ach ? (
                 <span className="cos-state locked">🏆 {achName(d.ach)}</span>
+              ) : !onSale(d) ? (
+                <span className="cos-state locked">🔒 Back in {nextMonthName(d.season!)}</span>
               ) : (
                 <button
                   className={`btn small ${can ? 'gold' : ''}`}
@@ -202,6 +237,7 @@ export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroI
   const equipped = useCos((s) => s.equipped);
   useCos((s) => s.owned);
   useCos((s) => s.achUnlocked);
+  useCheats((s) => s.season);
   const equip = useCos((s) => s.equip);
   const items = itemsFor(kind, hero);
   const current = kind === 'outfit' || kind === 'weapon' ? (equipped[kind][hero] ?? null) : equipped[kind];
@@ -238,12 +274,25 @@ export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroI
           const owned = isOwned(d.id);
           const on = current === d.id;
           return (
-            <button key={d.id} className={`cos-card ${owned ? 'owned' : 'locked'} ${on ? 'on' : ''} ${d.ach ? 'ach' : ''}`} disabled={!owned} onClick={() => owned && wear(d.id)}>
+            <button key={d.id} className={`cos-card ${owned ? 'owned' : 'locked'} ${on ? 'on' : ''} ${d.ach ? 'ach' : ''} ${d.season ? `season season-${d.season}` : ''}`} disabled={!owned} onClick={() => owned && wear(d.id)}>
               <CosPreview def={d} heroId={hero} />
               <b className="cos-name">{d.name}</b>
+              {!owned && <SeasonTag def={d} />}
               <span className="cos-desc">{d.desc}</span>
               <span className={`cos-state ${owned ? '' : 'locked'}`}>
-                {on ? '● Equipped' : owned ? 'Equip' : d.ach ? `🏆 ${achName(d.ach)}` : <>🔒 <Ember /> {fmtNum(d.price ?? 0)} in the Store</>}
+                {on ? (
+                  '● Equipped'
+                ) : owned ? (
+                  'Equip'
+                ) : d.ach ? (
+                  `🏆 ${achName(d.ach)}`
+                ) : !onSale(d) ? (
+                  `🔒 Back in ${nextMonthName(d.season!)}`
+                ) : (
+                  <>
+                    🔒 <Ember /> {fmtNum(d.price ?? 0)} in the Store
+                  </>
+                )}
               </span>
             </button>
           );

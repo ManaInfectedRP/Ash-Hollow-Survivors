@@ -4,6 +4,7 @@ import { DEBUG, cheating, useCheats, type CheatAction, type CheatFlags } from '.
 import { BOSSES } from '../game/data/bosses';
 import { useMeta } from '../game/meta';
 import { useCos } from '../game/cosmetics';
+import { SEASONS } from '../game/seasons';
 import { sfx } from '../game/systems/Sfx';
 import { useGame } from '../stores/game';
 
@@ -138,6 +139,19 @@ function Menu() {
         <button onClick={() => (useCos.getState().cheatEmbers(5000), sfx.coin())}>+5,000 Embers</button>
         <button onClick={() => (useMeta.getState().unlockHeroes(), sfx.chest())}>All heroes</button>
         <button onClick={() => (useCos.getState().cheatOwnAll(), sfx.chest())}>All cosmetics</button>
+      </div>
+      <div className="cheat-row" title="Which holiday the Store sells (looks only: not a cheat for the run)">
+        <span>Holiday</span>
+        {(['auto', 'none'] as const).map((k) => (
+          <button key={k} className={flags.season === k ? 'on' : ''} onClick={() => flags.set({ season: k })}>
+            {k === 'auto' ? 'Calendar' : 'None'}
+          </button>
+        ))}
+        {SEASONS.map((x) => (
+          <button key={x.id} className={flags.season === x.id ? 'on' : ''} onClick={() => flags.set({ season: x.id })} title={x.name}>
+            {x.icon}
+          </button>
+        ))}
       </div>
       <button className="cheat-reset" onClick={() => flags.reset()}>
         Turn every cheat off

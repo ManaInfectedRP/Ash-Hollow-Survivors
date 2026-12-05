@@ -42,12 +42,14 @@ const KIND_TINT: Record<BoomKind, [number, number]> = {
  * this hue, lightness kept, so a frost nova stays pale and a blast stays hot, just in the theme's color.
  */
 export interface SpellTheme {
-  /** 0-360, or 'prism' for every hue at once */
-  hue: number | 'prism';
+  /** 0-360, 'prism' for every hue at once, or 'palette' for a few colors mixed (see `palette`) */
+  hue: number | 'prism' | 'palette';
   /** saturation floor 0..1 */
   sat: number;
   /** lightness multiplier */
   light: number;
+  /** 'palette': [hue 0-360, saturation 0..1] each; a saturation of 0 is white */
+  palette?: [number, number][];
 }
 
 export const SPELL_THEMES: Record<string, SpellTheme> = {
@@ -58,6 +60,11 @@ export const SPELL_THEMES: Record<string, SpellTheme> = {
   'spell:venom': { hue: 105, sat: 0.85, light: 1 },
   'spell:bloodmoon': { hue: 352, sat: 1, light: 0.85 },
   'spell:prism': { hue: 'prism', sat: 0.9, light: 1 },
+  // the holiday ones: a few colors mixed
+  'spell:candy': { hue: 'palette', sat: 0.95, light: 1, palette: [[355, 0.95], [355, 0.95], [0, 0], [130, 0.75]] },
+  'spell:pastel': { hue: 'palette', sat: 0.75, light: 1.3, palette: [[330, 0.8], [200, 0.8], [95, 0.7], [50, 0.9], [270, 0.7]] },
+  'spell:midsummer': { hue: 'palette', sat: 0.95, light: 1.05, palette: [[215, 0.95], [50, 1], [215, 0.95], [50, 1], [120, 0.6]] },
+  'spell:hallow': { hue: 'palette', sat: 0.95, light: 1, palette: [[26, 1], [26, 1], [275, 0.85], [105, 0.9]] },
 };
 
 function hsl(h: number, s: number, l: number) {
@@ -81,19 +88,41 @@ function toHsl(c: number): [number, number, number] {
   return [h, s, l];
 }
 
-const themeHue = (t: SpellTheme) => (t.hue === 'prism' ? (performance.now() / 2400 + Math.random() * 0.35) % 1 : t.hue / 360);
+/** a hue (0..1) and saturation to paint with: the theme's, a hue of the rainbow, or one of the palette */
+function themePick(t: SpellTheme): [number, number] {
+  if (t.hue === 'prism') return [(performance.now() / 2400 + Math.random() * 0.35) % 1, t.sat];
+  if (t.hue === 'palette') {
+    const p = t.palette!;
+    const [h, s] = p[Math.floor(Math.random() * p.length)];
+    return [h / 360, s];
+  }
+  return [t.hue / 360, t.sat];
+}
 
 /** a color in the theme's hue */
 export function themeColor(c: number, t: SpellTheme) {
   const [, s, l] = toHsl(c);
-  const h = themeHue(t);
+  const [h, ts] = themePick(t);
+  // a white of the palette: the color's brightness, without its color
+  if (ts === 0) return hsl(0, 0, Math.min(0.97, 0.6 + l * 0.4));
   // white (an untinted glow) becomes a pale wash of the theme
-  if (s < 0.1 && l > 0.85) return hsl(h, t.sat, 0.8);
-  return hsl(h, Math.max(s, t.sat * 0.85), Math.min(0.92, l * t.light));
+  if (s < 0.1 && l > 0.85) return hsl(h, ts, 0.8);
+  return hsl(h, Math.max(s, ts * 0.85), Math.min(0.92, l * t.light));
 }
 
 /** the tint for an untinted sprite (a thrown blade, the weapon in hand): light, so it shades rather than paints */
-export const themeLight = (t: SpellTheme) => hsl(themeHue(t), t.sat, 0.72);
+export const themeLight = (t: SpellTheme) => {
+  const [h, s] = themePick(t);
+  return hsl(h, s, s === 0 ? 0.95 : 0.72);
+};
+
+/** a theme's particle colors: the rainbow, the palette, or the given colors turned to its hue */
+const themePal = (t: SpellTheme, n: number[]) =>
+  t.hue === 'prism'
+    ? [0xff4060, 0xffc040, 0x60ff80, 0x40d0ff, 0xa060ff, 0xff60e0]
+    : t.hue === 'palette'
+      ? t.palette!.flatMap(([h, s]) => (s === 0 ? [0xffffff, 0xf0f0f4] : [hsl(h / 360, s, 0.55 * Math.min(1.3, t.light)), hsl(h / 360, s, Math.min(0.85, 0.72 * t.light))]))
+      : n.map((c) => themeColor(c, t));
 
 /** depths the player's spells draw at (telegraph discs, the aura under the gems, projectiles and fx) */
 const SPELL_DEPTH = (d: number) => (d >= DEPTH.TELEGRAPH && d <= DEPTH.TELEGRAPH + 3) || d === DEPTH.GEMS - 1 || (d >= DEPTH.PROJ - 2 && d <= DEPTH.FX + 2);
@@ -103,6 +132,8 @@ type Emitters = Record<'embers' | 'sparks' | 'motes' | 'frostE' | 'venomE', Phas
 export class Fx {
   private add: Eff[] = [];
   private norm: Eff[] = [];
+  /** pixel sprites over the fight (holiday level-ups) */
+  private top: Eff[] = [];
   private scorches: Phaser.GameObjects.Image[] = [];
   private scorchI = 0;
   private bolts: Bolt[] = [];
@@ -136,6 +167,7 @@ export class Fx {
     };
     for (let i = 0; i < 260; i++) this.add.push(mk(true, DEPTH.FX));
     for (let i = 0; i < 80; i++) this.norm.push(mk(false, DEPTH.TELEGRAPH));
+    for (let i = 0; i < 60; i++) this.top.push(mk(false, DEPTH.FX));
     for (let i = 0; i < 48; i++) this.scorches.push(scene.add.image(0, 0, 'scorch').setVisible(false).setDepth(DEPTH.SCORCH));
     this.gfx = scene.add.graphics().setDepth(DEPTH.FX + 1).setBlendMode(Phaser.BlendModes.ADD);
 
@@ -239,7 +271,7 @@ export class Fx {
     this.themedFrom.clear();
     this.retint();
     if (!t) return;
-    const pal = (n: number[]) => (t.hue === 'prism' ? [0xff4060, 0xffc040, 0x60ff80, 0x40d0ff, 0xa060ff, 0xff60e0] : n.map((c) => themeColor(c, t)));
+    const pal = (n: number[]) => themePal(t, n);
     const make = (k: keyof Emitters, extra: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig) => {
       const [tex, depth] = this.cfg[k];
       return this.scene.add.particles(0, 0, tex, { emitting: false, blendMode: 'ADD', ...extra }).setDepth(depth);
@@ -339,6 +371,21 @@ export class Fx {
     return e;
   }
 
+  /** a little pixel sprite flying (vx, vy px/s) over the fight, fading out: gifts, eggs, bats */
+  sprite(x: number, y: number, tex: string, scale: number, tint: number, dur: number, vx: number, vy: number) {
+    const e = this.take(this.top);
+    e.on = true;
+    e.t = 0;
+    e.dur = dur;
+    e.s0 = e.s1 = scale;
+    e.a0 = 1;
+    e.a1 = 0;
+    e.vx = vx;
+    e.vy = vy;
+    e.img.setTexture(tex).setPosition(x, y).setTint(tint).setScale(scale).setAlpha(1).setVisible(true).setFlipX(vx < 0);
+    return e;
+  }
+
   ring(x: number, y: number, r0: number, r1: number, tint: number, dur: number, alpha = 1) {
     return this.flash(x, y, r0, r1, tint, dur, alpha, 'ring');
   }
@@ -428,7 +475,7 @@ export class Fx {
     }
     // ~90 death bursts per second at full quality
     this.deathBudget = Math.min(30, this.deathBudget + dt * 90 * this.quality);
-    for (const pool of [this.add, this.norm])
+    for (const pool of [this.add, this.norm, this.top])
       for (const e of pool) {
         if (!e.on) continue;
         e.t += dt;
