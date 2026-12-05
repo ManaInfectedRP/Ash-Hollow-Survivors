@@ -218,6 +218,43 @@ The six locked **Heroes** are sold under the tree.
 **Refund** returns every Blessing (and Ascension) at full price; heroes stay unlocked. Progress is saved in
 `localStorage` (`src/game/meta.ts`).
 
+## Skins, Embers and cosmetics
+
+The game is free to play; what money can buy is looks, never power. **Embers** are the premium
+currency: Ember packs in the Store's **Embers** tab, and a few from every achievement (gold reward / 20,
+older saves are paid once on load).
+
+The Store's **Cosmetics** tab sells, for Embers:
+
+- **Outfits**: two per hero (24 in all), 800 each
+- **Level-up effects**: Ember Nova, Thunderclap, Frost Bloom, Soul Fountain, Toxic Bloom, 500 each
+- **Spell effects**: Infernal, Spectral, Void, Gilded, Venomous, 650 each. Every spell, blast, thrown
+  blade and projectile turns to that hue (lightness kept), and the weapon in hand takes the color and a glow
+
+The hardest achievements unlock skins that can't be bought:
+
+| Achievement | Skin |
+|---|---|
+| Drowned in Blood (King on Bloodbath) | Blood-Drowned outfit, every hero |
+| Night Without End (60:00 endless) | Starless Night outfit, every hero |
+| Every Flame (King with every hero) | Gilded Flame outfit, every hero |
+| The Apocalypse Ends (King in Apocalypse) | Blood Moon spell effect |
+| The Endless Pyre (25M slain) | Prismatic spell effect |
+| The Ash Tide (100k in one run) | Ash Tide level-up |
+| The Grey Wastes (10M slain) | Eclipse level-up |
+
+The **Skins** page (main menu, and the pause menu mid-run) puts them on: an outfit per hero, one
+level-up and one spell effect for all. A change shows at once, in a run too (an outfit not yet loaded
+loads then and there). The hero picker and portraits wear the equipped outfit.
+
+Ember packs are **free test purchases** on the dev server (or with `VITE_IAP=test`) and closed
+("at release") in other builds, the GitHub Pages one included, until a payment provider is wired in
+behind `buyPack` in `src/game/cosmetics.ts`.
+
+Outfit sheets are generated from each hero's own sheet by `python tools/skins.py` (gradient-mapped
+cloth and trim, outline and skin kept): `public/assets/sprites/skin-<hero>-<skin>.png/.json`, loaded
+only when worn. Level-up effects are in `src/game/gfx/levelUpFx.ts`; spell effects are `Fx.themed()`.
+
 ## How 5000+ enemies stay at 60 fps
 
 All of this lives in `src/game/core/`.
@@ -267,10 +304,12 @@ src/
     weapons/    weapons.ts (the 16 spells), arsenal.ts (relics, level-up offers, stats)
     data/       enemies + waves, bosses, characters (heroes + spellbooks)
     gfx/        textures.ts (glows, rings, gems), biomeArt.ts (biome fills, 9-slice edges, props),
-                eyeboss.ts (the Unblinking Eye), pixel.ts (pixel-art helpers from Ash & Hollow)
+                eyeboss.ts (the Unblinking Eye), pixel.ts (pixel-art helpers from Ash & Hollow),
+                levelUpFx.ts (level-up effects), sheets.ts (loading outfit sheets on demand)
     systems/    Sfx (adapted from Ash & Hollow, throttled)
     scenes/     BootScene (loads the shared assets), GameScene (one run, or the title's attract mode)
     meta.ts     gold bank, shop, unlocked heroes (localStorage)
+    cosmetics.ts  Embers, outfits, level-up and spell effects, what's worn (localStorage)
   components/   React UI: Title, Shop, Hud, LevelUp, Pause, GameOver, TouchStick, spellIcons
   stores/       zustand store shared by Phaser and React
 public/assets/  copied from the Ash & Hollow repo (sprites, atlas items/props, audio)

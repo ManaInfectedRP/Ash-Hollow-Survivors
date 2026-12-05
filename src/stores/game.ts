@@ -4,7 +4,7 @@ import type { Difficulty } from '../game/difficulty';
 export type Screen = 'title' | 'playing' | 'levelup' | 'paused' | 'over';
 
 /** the title screen's pages: the main menu, the three Play steps, and the side pages */
-export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'top10' | 'achievements' | 'settings';
+export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'skins' | 'top10' | 'achievements' | 'settings';
 
 export interface Offer {
   kind: 'weapon' | 'passive' | 'heal' | 'gold' | 'prestige';
@@ -96,6 +96,8 @@ interface GameState {
   result: RunResult | null;
   /** the endless night is on (HUD tag) */
   endless: boolean;
+  /** the hero out on the run (the pause menu's Skins page) */
+  hero: string | null;
   showFlow: boolean;
   /** floating damage numbers (saved) */
   showDmg: boolean;
@@ -120,6 +122,7 @@ export const useGame = create<GameState>((set) => ({
   banner: null,
   result: null,
   endless: false,
+  hero: null,
   showFlow: false,
   showDmg: (() => {
     try {

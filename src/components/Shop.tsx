@@ -6,12 +6,21 @@ import { WEAPONS } from '../game/weapons/weapons';
 import { Portrait } from './Title';
 import { sfx } from '../game/systems/Sfx';
 import { Icon, fmtNum } from './common';
+import { CosmeticsStore, EmberBank, EmberPacks } from './Cosmetics';
+
+export type StoreTab = 'heroes' | 'cosmetics' | 'embers';
+const TABS: { id: StoreTab; name: string }[] = [
+  { id: 'heroes', name: 'Heroes' },
+  { id: 'cosmetics', name: 'Cosmetics' },
+  { id: 'embers', name: 'Embers' },
+];
 
 /**
  * The Store: unlock heroes with banked gold, then open a hero to buy blessings in their own skill
  * tree. A hero's tree burns away when they die on a run.
  */
-export function Shop({ onClose, hero = null }: { onClose: () => void; hero?: string | null }) {
+export function Shop({ onClose, hero = null, tab: tab0 = 'heroes' }: { onClose: () => void; hero?: string | null; tab?: StoreTab }) {
+  const [tab, setTab] = useState<StoreTab>(tab0);
   const gold = useMeta((s) => s.gold);
   const chars = useMeta((s) => s.chars);
   const trees = useMeta((s) => s.trees);
@@ -26,9 +35,38 @@ export function Shop({ onClose, hero = null }: { onClose: () => void; hero?: str
 
   if (open) return <HeroTree charId={open} bank={bank} onBack={() => (setOpen(null), sfx.menu(false))} />;
 
+  const tabs = (
+    <div className="tabs store-tabs" role="tablist">
+      {TABS.map((t) => (
+        <button key={t.id} role="tab" aria-selected={t.id === tab} className={t.id === tab ? 'on' : ''} onClick={() => (setTab(t.id), sfx.menu(true))}>
+          {t.name}
+        </button>
+      ))}
+    </div>
+  );
+  const back = (
+    <div className="actions">
+      <button className="btn primary" onClick={onClose}>
+        Back
+      </button>
+    </div>
+  );
+
+  if (tab !== 'heroes')
+    return (
+      <div className="modal shop">
+        <h2>{tab === 'embers' ? 'Embers' : 'Cosmetics'}</h2>
+        {tabs}
+        <EmberBank />
+        {tab === 'cosmetics' ? <CosmeticsStore onEmbers={() => (setTab('embers'), sfx.menu(true))} /> : <EmberPacks />}
+        {back}
+      </div>
+    );
+
   return (
     <div className="modal shop">
       <h2>The Bonfire</h2>
+      {tabs}
       <p className="sub">Unlock a hero, then open them to buy blessings in their own tree. Die, and that hero's tree burns.</p>
       {bank}
       <div className="shop-chars">

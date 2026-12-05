@@ -5,6 +5,7 @@ import { MAX_SPELLS } from './weapons/arsenal';
 import { ASCEND, STARTERS, SHOP, useMeta } from './meta';
 import type { Difficulty } from './difficulty';
 import { sfx } from './systems/Sfx';
+import { COSMETICS, achEmbers, useCos } from './cosmetics';
 
 /**
  * Achievements: unlocked once, kept forever (a death never takes one away), each paying a little
@@ -202,7 +203,22 @@ function unlock(id: string) {
   useAch.setState({ unlocked, queue: [...s.queue, id] });
   persist({ unlocked, stats: useAch.getState().stats });
   if (def.reward > 0) useMeta.getState().grant(def.reward);
+  syncCosmetics();
   sfx.achievement();
+}
+
+/** the cosmetic an achievement unlocks, if any */
+export const achReward = (achId: string) => COSMETICS.find((c) => c.ach === achId);
+
+/** Embers for every unlocked achievement (paid once each, older saves included) and the reward skins */
+function syncCosmetics() {
+  const { unlocked } = useAch.getState();
+  const cos = useCos.getState();
+  useCos.setState({ achUnlocked: unlocked });
+  for (const id of Object.keys(unlocked)) {
+    const def = byId.get(id);
+    if (def && !cos.paid.includes(id)) useCos.getState().payAch(id, achEmbers(def.reward));
+  }
 }
 
 /** every counting achievement whose bar is full */
@@ -321,3 +337,4 @@ export const achCount = () => ({ done: Object.keys(useAch.getState().unlocked).l
 // the Store and the skill trees: check now (saves from before achievements) and on every change
 useMeta.subscribe(checkMeta);
 checkMeta();
+syncCosmetics();

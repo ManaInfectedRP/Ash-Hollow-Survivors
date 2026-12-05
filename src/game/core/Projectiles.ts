@@ -72,22 +72,26 @@ export class Projectiles {
     p.ang = Math.atan2(o.vy, o.vx);
     const img = p.img.setVisible(true).setPosition(o.x, o.y).setRotation(0).setScale(p.scale ?? 1).setAlpha(1);
     const glow = p.glow.setVisible(true).setPosition(o.x, o.y);
-    img.setBlendMode(Phaser.BlendModes.NORMAL);
+    img.setBlendMode(Phaser.BlendModes.NORMAL).clearTint();
+    // the equipped spell effect (only while the spells are drawing)
+    const fx = this.g.fx;
+    const light = fx.lightTint;
     switch (o.kind) {
       case 'orb':
-        img.setTexture('orb').setBlendMode(Phaser.BlendModes.ADD);
-        glow.setTint(0x5ab8ff).setScale(0.55).setAlpha(0.6);
+        img.setTexture(light === null ? 'orb' : 'wisp').setBlendMode(Phaser.BlendModes.ADD);
+        glow.setTint(fx.tint(0x5ab8ff)).setScale(0.55).setAlpha(0.6);
         break;
       case 'fire':
-        img.setTexture('fireball').setBlendMode(Phaser.BlendModes.ADD);
-        glow.setTint(0xff7a20).setScale(0.8).setAlpha(0.7);
+        img.setTexture(light === null ? 'fireball' : 'wisp').setBlendMode(Phaser.BlendModes.ADD);
+        glow.setTint(fx.tint(0xff7a20)).setScale(0.8).setAlpha(0.7);
         break;
       case 'knife':
       case 'axe':
         img.setTexture(o.sheet!, this.frameFor(p.ang));
-        glow.setTint(o.kind === 'axe' ? 0xffa060 : 0xc8e0ff).setScale(0.45).setAlpha(0.35);
+        glow.setTint(fx.tint(o.kind === 'axe' ? 0xffa060 : 0xc8e0ff)).setScale(0.45).setAlpha(light === null ? 0.35 : 0.6);
         break;
     }
+    if (light !== null) img.setTint(o.kind === 'orb' || o.kind === 'fire' ? fx.tint(o.kind === 'orb' ? 0x6ac8ff : 0xff8a30) : light);
     return p;
   }
 
@@ -208,9 +212,10 @@ export class Projectiles {
       if (p.kind === 'axe') {
         p.ang += dt * 14;
         p.img.setFrame(this.frameFor(p.ang));
+        if (g.fx.theme && Math.random() < 0.3) g.fx.motes.emitParticleAt(p.x, p.y, 1);
       } else if (p.kind === 'knife') {
         p.img.setFrame(this.frameFor(Math.atan2(p.vy, p.vx)));
-        if (p.trail && Math.random() < 0.8) g.fx.motes.emitParticleAt(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 1);
+        if ((p.trail || g.fx.theme) && Math.random() < (p.trail ? 0.8 : 0.35)) g.fx.motes.emitParticleAt(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 1);
       }
       else if (p.kind === 'orb') {
         if (Math.random() < 0.5) g.fx.motes.emitParticleAt(p.x, p.y, 1);

@@ -8,7 +8,7 @@ import { DamageNumbers } from '../core/DamageNumbers';
 import { Incursions, type IncursionKind } from '../core/Incursions';
 import { EnemyShots } from '../core/EnemyShots';
 import { FlowField } from '../core/FlowField';
-import { Fx, type BoomKind } from '../core/Fx';
+import { Fx, themeLight, type BoomKind } from '../core/Fx';
 import { Gems } from '../core/Gems';
 import { F_BEARER, F_ELITE, F_GILDED, Horde } from '../core/Horde';
 import { Pickups } from '../core/Pickups';
@@ -25,6 +25,9 @@ import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
 import { ach } from '../achievements';
+import { equippedFx, sheetFor, useCos } from '../cosmetics';
+import { ensureAnims, loadSheet, queueSheet } from '../gfx/sheets';
+import { playLevelUp } from '../gfx/levelUpFx';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
 
 /** the endless night offers to cash out every this many seconds of game time */
@@ -115,9 +118,34 @@ export class GameScene extends Phaser.Scene {
   /** a fresh id per run (the score of one run is saved once) */
   runId = '';
   private fpsAvg = 60;
+  /** the equipped cosmetics changed (the Skins page): put them on at the next frame */
+  private cosDirty = false;
 
   constructor() {
     super('Game');
+  }
+
+  /** a run's hero wears their equipped outfit from the first frame */
+  preload() {
+    if (this.cfg.charId) queueSheet(this, sheetFor(this.cfg.charId));
+  }
+
+  /** the equipped outfit and spell effect, put on now (also mid-run, from the pause menu) */
+  private applyCosmetics() {
+    this.cosDirty = false;
+    this.fx.setTheme(equippedFx('spell'));
+    this.player.setWeaponTint(this.fx.theme ? themeLight(this.fx.theme) : null);
+    if (this.attract) return;
+    const want = sheetFor(this.player.char.id);
+    if (want !== this.player.sheet)
+      loadSheet(this, want, () => {
+        if (this.sys.isActive() && this.player && sheetFor(this.player.char.id) === want) this.player.setSheet(want);
+      });
+  }
+
+  /** the equipped level-up effect */
+  private levelUpFx() {
+    playLevelUp(equippedFx('levelup'), this.fx, this.player.x, this.player.y, (ms, fn) => this.time.delayedCall(ms, fn));
   }
 
   init(data: RunConfig) {
@@ -166,8 +194,14 @@ export class GameScene extends Phaser.Scene {
     this.proj = new Projectiles(this);
     this.shots = new EnemyShots(this);
     this.pickups = new Pickups(this);
-    this.player = new Player(this, char, spawnX, spawnY);
+    const sheet = this.attract ? char.sheet : sheetFor(char.id);
+    if (this.textures.exists(sheet)) ensureAnims(this, sheet);
+    this.player = new Player(this, char, spawnX, spawnY, sheet);
     this.arsenal = new Arsenal(this);
+    // the spell effect first: the starting spells are made in its colors
+    this.applyCosmetics();
+    const unsubCos = useCos.subscribe(() => (this.cosDirty = true));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubCos);
     this.arsenal.recalc();
     this.flowGfx = this.add.graphics().setDepth(DEPTH.TOP);
     cam.startFollow(this.player.follow, true, 1, 1);
@@ -209,6 +243,7 @@ export class GameScene extends Phaser.Scene {
       boss: null,
       result: null,
       endless: false,
+      hero: this.attract ? null : char.id,
       offers: [],
       ...this.arsenal.slots(),
     });
@@ -339,7 +374,7 @@ export class GameScene extends Phaser.Scene {
       this.offers = this.arsenal.offers(this.player.level % 5 === 0 ? 4 : 3);
       st.set({ offers: this.offers, offerTitle: `Level ${this.player.level - this.pendingLevels}` });
       sfx.levelUp();
-      this.fx.ring(this.player.x, this.player.y, 8, 120, 0xffe080, 0.6, 1);
+      this.levelUpFx();
       // level-ups blow the nearest enemies back
       this.knockback(this.player.x, this.player.y, 70, 260);
     }
@@ -370,7 +405,7 @@ export class GameScene extends Phaser.Scene {
       if (!o) return;
       this.arsenal.take(o);
       sfx.levelUp();
-      this.fx.ring(this.player.x, this.player.y, 8, 120, 0xffe080, 0.6, 1);
+      this.levelUpFx();
       this.knockback(this.player.x, this.player.y, 70, 260);
       note = o.kind === 'heal' || o.kind === 'gold' ? o.name : `${o.name} ${o.isNew ? '(new)' : `lv ${o.level}`}`;
     }
@@ -669,6 +704,7 @@ export class GameScene extends Phaser.Scene {
     const running = this.attract ? true : st.screen === 'playing';
     const dtReal = Math.min(delta, 50) / 1000;
     const fps = this.game.loop.actualFps;
+    if (this.cosDirty) this.applyCosmetics();
     this.fpsAvg += (fps - this.fpsAvg) * 0.05;
     this.fx.quality = this.fpsAvg > 50 ? 1 : this.fpsAvg > 38 ? 0.6 : 0.35;
 
@@ -690,7 +726,7 @@ export class GameScene extends Phaser.Scene {
       this.horde.update(dt, this.clock);
       for (const b of this.bosses) b.update(dt);
       if (!this.player.dead) this.arsenal.update(dt);
-      this.proj.update(dt);
+      this.fx.themed(() => this.proj.update(dt));
       this.shots.update(dt);
       this.gems.update(dt);
       this.pickups.update(dt);

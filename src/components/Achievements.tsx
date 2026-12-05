@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
-import { ACHIEVEMENTS, ACH_GROUPS, useAch } from '../game/achievements';
+import { ACHIEVEMENTS, ACH_GROUPS, achReward, useAch } from '../game/achievements';
+import { achEmbers } from '../game/cosmetics';
 import { Icon, fmtNum } from './common';
+import { Ember } from './Cosmetics';
 
 /** a progress number: times as mm:ss, the rest as plain counts */
 const fmtProgress = (id: string, n: number) => {
@@ -35,6 +37,7 @@ export function Achievements({ onClose }: { onClose: () => void }) {
               {ACHIEVEMENTS.filter((a) => a.group === g.id).map((a) => {
                 const at = unlocked[a.id];
                 const prog = !at && a.progress ? a.progress(stats) : null;
+                const skin = achReward(a.id);
                 return (
                   <div key={a.id} className={`ach ${at ? 'got' : ''}`} title={at ? `Unlocked ${new Date(at).toLocaleDateString()}` : ''}>
                     <span className="ach-icon">
@@ -43,6 +46,7 @@ export function Achievements({ onClose }: { onClose: () => void }) {
                     <span className="ach-text">
                       <b>{a.name}</b>
                       <span className="ach-desc">{a.desc}</span>
+                      {skin && <span className="ach-skin">★ Skin: {skin.name}</span>}
                       {prog && (
                         <span className="ach-prog">
                           <span className="ach-prog-bar">
@@ -52,7 +56,17 @@ export function Achievements({ onClose }: { onClose: () => void }) {
                         </span>
                       )}
                     </span>
-                    <span className="ach-reward">{at ? '✔' : <><span className="coin" /> {fmtNum(a.reward)}</>}</span>
+                    <span className="ach-reward">
+                      {at ? (
+                        '✔'
+                      ) : (
+                        <>
+                          <span className="coin" /> {fmtNum(a.reward)}
+                          <br />
+                          <Ember /> {achEmbers(a.reward)}
+                        </>
+                      )}
+                    </span>
                   </div>
                 );
               })}
@@ -79,6 +93,7 @@ export function AchievementPopup() {
   }, [id]);
   const a = id ? ACHIEVEMENTS.find((x) => x.id === id) : null;
   if (!a) return null;
+  const skin = achReward(a.id);
   return (
     <div className="ach-pop" key={id} role="status">
       <span className="ach-icon">
@@ -88,8 +103,9 @@ export function AchievementPopup() {
         <small>Achievement unlocked</small>
         <b>{a.name}</b>
         <span className="ach-desc">
-          {a.desc} · <span className="coin" /> +{fmtNum(a.reward)}
+          {a.desc} · <span className="coin" /> +{fmtNum(a.reward)} · <Ember /> +{achEmbers(a.reward)}
         </span>
+        {skin && <span className="ach-skin">★ New skin: {skin.name}</span>}
       </span>
     </div>
   );

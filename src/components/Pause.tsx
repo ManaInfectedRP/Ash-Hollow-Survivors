@@ -3,6 +3,7 @@ import { bus } from '../game/bus';
 import { sfx } from '../game/systems/Sfx';
 import { useGame } from '../stores/game';
 import { Icon, Pips, Stars } from './common';
+import { Skins } from './Cosmetics';
 
 export function Pause() {
   const screen = useGame((s) => s.screen);
@@ -16,10 +17,14 @@ export function Pause() {
   const [muted, setMuted] = useState(sfx.muted);
   const [music, setMusic] = useState(sfx.musicOn);
   const [giveUp, setGiveUp] = useState(false);
+  const [skins, setSkins] = useState(false);
+  const hero = useGame((s) => s.hero);
   if (screen !== 'paused') {
     if (giveUp) setGiveUp(false);
+    if (skins) setSkins(false);
     return null;
   }
+  if (skins && hero) return <Skins heroId={hero} onClose={() => (setSkins(false), sfx.menu(false))} />;
   return (
     <div className="modal pause">
       <h2>Paused</h2>
@@ -56,6 +61,9 @@ export function Pause() {
       <div className="actions">
         <button className="btn primary" onClick={() => bus.emit('resume')}>
           Resume
+        </button>
+        <button className="btn" onClick={() => (setSkins(true), sfx.menu(true))}>
+          Skins
         </button>
         {giveUp ? (
           <button className="btn danger" onClick={() => bus.emit('quit')} title="Counts as a death: no gold, and this hero's skill tree burns">

@@ -98,6 +98,15 @@ export function buildTextures(scene: Phaser.Scene) {
       [1, 'rgba(200,30,0,0)'],
     ]);
   });
+  // a white orb, tinted to the equipped spell effect's color
+  canvas(scene, 'wisp', 18, 18, (c) => {
+    radial(c, 9, 9, 9, [
+      [0, '#ffffff'],
+      [0.3, '#ffffff'],
+      [0.6, 'rgba(255,255,255,0.8)'],
+      [1, 'rgba(255,255,255,0)'],
+    ]);
+  });
   canvas(scene, 'eshot', 10, 10, (c) => {
     radial(c, 5, 5, 5, [
       [0, '#ffe6ff'],

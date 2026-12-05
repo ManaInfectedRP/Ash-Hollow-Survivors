@@ -42,7 +42,8 @@ export class Arsenal {
   addWeapon(id: string) {
     const src = WEAPONS.findIndex((w) => w.id === id);
     const def = WEAPONS[src];
-    const w = def.make(this.g, def, src);
+    // sprites a spell makes up front take the equipped spell effect too
+    const w = this.g.fx.themed(() => def.make(this.g, def, src));
     this.weapons.push(w);
     return w;
   }
@@ -146,7 +147,9 @@ export class Arsenal {
   }
 
   update(dt: number) {
-    for (const w of this.weapons) w.update(dt);
+    this.g.fx.themed(() => {
+      for (const w of this.weapons) w.update(dt);
+    });
   }
 
   destroy() {

@@ -5,7 +5,9 @@ import { WEAPONS } from '../game/weapons/weapons';
 import { sfx } from '../game/systems/Sfx';
 import { useGame, type TitleView } from '../stores/game';
 import { Icon, fmtNum } from './common';
-import { Shop } from './Shop';
+import { Shop, type StoreTab } from './Shop';
+import { Ember, Skins } from './Cosmetics';
+import { sheetFor, useCos } from '../game/cosmetics';
 import { Settings } from './Settings';
 import { Leaderboard } from './Leaderboard';
 import { Achievements } from './Achievements';
@@ -61,7 +63,7 @@ const STEPS: { id: TitleView; label: string }[] = [
 ];
 
 /** where Back / Esc leads from each page */
-const BACK: Partial<Record<TitleView, TitleView>> = { hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', top10: 'main', achievements: 'main', settings: 'main' };
+const BACK: Partial<Record<TitleView, TitleView>> = { hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', skins: 'main', top10: 'main', achievements: 'main', settings: 'main' };
 
 export function Title() {
   const screen = useGame((s) => s.screen);
@@ -75,6 +77,11 @@ export function Title() {
   const [storeBack, setStoreBack] = useState<TitleView>('main');
   // the hero the Store opens on (from the hero step), or the hero list
   const [storeHero, setStoreHero] = useState<string | null>(null);
+  const [storeTab, setStoreTab] = useState<StoreTab>('heroes');
+  const embers = useCos((s) => s.embers);
+  // re-render when an outfit is put on, so the portraits wear it
+  useCos((s) => s.equipped);
+  useCos((s) => s.achUnlocked);
   // open on the page that holds the remembered hero
   const [page, setPage] = useState(() => Math.max(0, Math.floor(CHARACTERS.findIndex((c) => c.id === sel) / PER_PAGE)));
   const pages = Math.ceil(CHARACTERS.length / PER_PAGE);
@@ -108,7 +115,8 @@ export function Title() {
 
   if (screen !== 'title') return null;
 
-  if (view === 'store') return <Shop onClose={back} hero={storeHero} />;
+  if (view === 'store') return <Shop key={storeTab} onClose={back} hero={storeHero} tab={storeTab} />;
+  if (view === 'skins') return <Skins onClose={back} onStore={() => (setStoreBack('skins'), setStoreHero(null), setStoreTab('cosmetics'), go('store'))} />;
   if (view === 'settings') return <Settings onClose={back} />;
   if (view === 'achievements') return <Achievements onClose={back} />;
   if (view === 'top10' && TOP10_OPEN) return <Leaderboard onClose={back} />;
@@ -151,8 +159,11 @@ export function Title() {
             <button className="btn primary menu-btn" autoFocus onClick={() => go('hero')}>
               Play
             </button>
-            <button className="btn gold menu-btn" onClick={() => (setStoreBack('main'), setStoreHero(null), go('store'))}>
+            <button className="btn gold menu-btn" onClick={() => (setStoreBack('main'), setStoreHero(null), setStoreTab('heroes'), go('store'))}>
               Store <span className="menu-aside"><span className="coin" /> {fmtNum(gold)}</span>
+            </button>
+            <button className="btn menu-btn skins-btn" onClick={() => go('skins')}>
+              Skins <span className="menu-aside"><Ember /> {fmtNum(embers)}</span>
             </button>
             <button className="btn menu-btn" disabled={!TOP10_OPEN} onClick={() => go('top10')} title={TOP10_OPEN ? '' : 'The Top 10 opens at release'}>
               {TOP10_OPEN ? 'Top 10' : <>🔒 Top 10 <span className="menu-aside">at release</span></>}
@@ -207,7 +218,7 @@ export function Title() {
                     onClick={() => setSel(c.id)}
                     onDoubleClick={() => owned.includes(c.id) && go('difficulty')}
                   >
-                    <Portrait sheet={c.sheet} scale={2} />
+                    <Portrait sheet={sheetFor(c.id)} scale={2} />
                     <span className="cname">{c.name}</span>
                     {/* always rendered (hidden when owned) so every card is the same height */}
                     <span className={`lock ${owned.includes(c.id) ? 'owned' : ''}`}>
@@ -226,7 +237,7 @@ export function Title() {
               ))}
             </div>
             <div className="char-info">
-              <Portrait sheet={char.sheet} scale={3} />
+              <Portrait sheet={sheetFor(char.id)} scale={3} />
               <div>
                 <h2>{char.name}</h2>
                 <p>{char.blurb}</p>
@@ -255,12 +266,12 @@ export function Title() {
                 Back
               </button>
               {locked ? (
-                <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), go('store'))} title="Heroes are unlocked in the Store">
+                <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), setStoreTab('heroes'), go('store'))} title="Heroes are unlocked in the Store">
                   🔒 Locked · <span className="coin" /> {fmtNum(price)} in the Store
                 </button>
               ) : (
                 <>
-                  <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), go('store'))} title={`Open ${char.name}'s skill tree`}>
+                  <button className="btn gold" onClick={() => (setStoreBack('hero'), setStoreHero(char.id), setStoreTab('heroes'), go('store'))} title={`Open ${char.name}'s skill tree`}>
                     Skill tree
                   </button>
                   <button className="btn primary" onClick={() => go('difficulty')}>
@@ -311,7 +322,7 @@ export function Title() {
               ))}
             </div>
             <div className="run-summary">
-              <Portrait sheet={char.sheet} scale={1} /> {char.name} · {d.name} · {HORDES.find((h) => h.mul === horde)?.label}
+              <Portrait sheet={sheetFor(char.id)} scale={1} /> {char.name} · {d.name} · {HORDES.find((h) => h.mul === horde)?.label}
             </div>
             <div className="actions">
               <button className="btn" onClick={back}>

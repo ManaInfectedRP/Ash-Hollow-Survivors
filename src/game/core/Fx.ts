@@ -37,6 +37,69 @@ const KIND_TINT: Record<BoomKind, [number, number]> = {
   dark: [0xff8ac0, 0x9a2050],
 };
 
+/**
+ * A spell effect (cosmetic): while the player's spells run, every color they ask for is turned to
+ * this hue, lightness kept, so a frost nova stays pale and a blast stays hot, just in the theme's color.
+ */
+export interface SpellTheme {
+  /** 0-360, or 'prism' for every hue at once */
+  hue: number | 'prism';
+  /** saturation floor 0..1 */
+  sat: number;
+  /** lightness multiplier */
+  light: number;
+}
+
+export const SPELL_THEMES: Record<string, SpellTheme> = {
+  'spell:infernal': { hue: 14, sat: 0.95, light: 1 },
+  'spell:spectral': { hue: 190, sat: 0.9, light: 1.05 },
+  'spell:void': { hue: 272, sat: 0.85, light: 0.95 },
+  'spell:gilded': { hue: 44, sat: 0.9, light: 1.05 },
+  'spell:venom': { hue: 105, sat: 0.85, light: 1 },
+  'spell:bloodmoon': { hue: 352, sat: 1, light: 0.85 },
+  'spell:prism': { hue: 'prism', sat: 0.9, light: 1 },
+};
+
+function hsl(h: number, s: number, l: number) {
+  const k = (n: number) => (n + h * 12) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return (f(0) << 16) | (f(8) << 8) | f(4);
+}
+
+function toHsl(c: number): [number, number, number] {
+  const r = ((c >> 16) & 255) / 255;
+  const g = ((c >> 8) & 255) / 255;
+  const b = (c & 255) / 255;
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn;
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) / 6 : mx === g ? ((b - r) / d + 2) / 6 : ((r - g) / d + 4) / 6;
+  return [h, s, l];
+}
+
+const themeHue = (t: SpellTheme) => (t.hue === 'prism' ? (performance.now() / 2400 + Math.random() * 0.35) % 1 : t.hue / 360);
+
+/** a color in the theme's hue */
+export function themeColor(c: number, t: SpellTheme) {
+  const [, s, l] = toHsl(c);
+  const h = themeHue(t);
+  // white (an untinted glow) becomes a pale wash of the theme
+  if (s < 0.1 && l > 0.85) return hsl(h, t.sat, 0.8);
+  return hsl(h, Math.max(s, t.sat * 0.85), Math.min(0.92, l * t.light));
+}
+
+/** the tint for an untinted sprite (a thrown blade, the weapon in hand): light, so it shades rather than paints */
+export const themeLight = (t: SpellTheme) => hsl(themeHue(t), t.sat, 0.72);
+
+/** depths the player's spells draw at (telegraph discs, the aura under the gems, projectiles and fx) */
+const SPELL_DEPTH = (d: number) => (d >= DEPTH.TELEGRAPH && d <= DEPTH.TELEGRAPH + 3) || d === DEPTH.GEMS - 1 || (d >= DEPTH.PROJ - 2 && d <= DEPTH.FX + 2);
+
+type Emitters = Record<'embers' | 'sparks' | 'motes' | 'frostE' | 'venomE', Phaser.GameObjects.Particles.ParticleEmitter>;
+
 export class Fx {
   private add: Eff[] = [];
   private norm: Eff[] = [];
@@ -55,6 +118,15 @@ export class Fx {
   private deathBudget = 0;
   /** 0..1 – fewer particles when the frame rate drops */
   quality = 1;
+  /** the equipped spell effect, or none */
+  theme: SpellTheme | null = null;
+  themeId: string | null = null;
+  /** inside `themed()`: the player's spells are drawing */
+  private themeOn = false;
+  private plain!: Emitters;
+  private themedE: Emitters | null = null;
+  /** each spell emitter's texture and depth, for its themed copy */
+  private cfg = {} as Record<keyof Emitters, [string, number]>;
 
   constructor(private scene: Phaser.Scene) {
     const mk = (blend: boolean, depth: number) => {
@@ -149,6 +221,98 @@ export class Fx {
         emitting: false,
       })
       .setDepth(DEPTH.FX - 1);
+    this.plain = { embers: this.embers, sparks: this.sparks, motes: this.motes, frostE: this.frostE, venomE: this.venomE };
+    for (const k of Object.keys(this.plain) as (keyof Emitters)[]) {
+      const e = this.plain[k];
+      this.cfg[k] = [e.texture.key, e.depth];
+    }
+  }
+
+  /** equip a spell effect (or none): themed copies of the spell emitters are made once */
+  setTheme(id: string | null) {
+    if (id === this.themeId) return;
+    this.themeId = id;
+    this.theme = id ? (SPELL_THEMES[id] ?? null) : null;
+    if (this.themedE) for (const e of Object.values(this.themedE)) e.destroy();
+    this.themedE = null;
+    const t = this.theme;
+    this.themedFrom.clear();
+    this.retint();
+    if (!t) return;
+    const pal = (n: number[]) => (t.hue === 'prism' ? [0xff4060, 0xffc040, 0x60ff80, 0x40d0ff, 0xa060ff, 0xff60e0] : n.map((c) => themeColor(c, t)));
+    const make = (k: keyof Emitters, extra: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig) => {
+      const [tex, depth] = this.cfg[k];
+      return this.scene.add.particles(0, 0, tex, { emitting: false, blendMode: 'ADD', ...extra }).setDepth(depth);
+    };
+    this.themedE = {
+      embers: make('embers', { lifespan: { min: 300, max: 800 }, speed: { min: 40, max: 200 }, angle: { min: 0, max: 360 }, scale: { start: 1.4, end: 0 }, alpha: { start: 1, end: 0 }, tint: pal([0xffffff, 0xffe08a, 0xffa030, 0xff6020]) }),
+      sparks: make('sparks', { lifespan: { min: 120, max: 320 }, speed: { min: 60, max: 220 }, angle: { min: 0, max: 360 }, scale: { start: 0.9, end: 0 }, tint: pal([0xffffff, 0xd0e4ff]) }),
+      motes: make('motes', { lifespan: { min: 250, max: 500 }, speed: { min: 5, max: 30 }, angle: { min: 0, max: 360 }, scale: { start: 1, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: pal([0xd8f6ff, 0x6ac8ff]) }),
+      frostE: make('frostE', { lifespan: { min: 350, max: 750 }, speed: { min: 50, max: 170 }, angle: { min: 0, max: 360 }, rotate: { min: 0, max: 360 }, scale: { start: 1, end: 0.2 }, alpha: { start: 1, end: 0 }, tint: pal([0xffffff, 0xbfe8ff, 0x7ac8ff]) }),
+      venomE: make('venomE', { lifespan: { min: 400, max: 900 }, speedX: { min: -12, max: 12 }, speedY: { min: -40, max: -12 }, scale: { start: 1.3, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: pal([0x9aff5a, 0x5ad030, 0xd0ff90]) }),
+    };
+  }
+
+  /**
+   * Run the player's spells: colors they draw with are turned to the spell effect's, and the sprites
+   * they make on the way (at spell depths) are tinted to match.
+   */
+  themed<T>(fn: () => T): T {
+    const t = this.theme;
+    const list = this.scene.children.list;
+    const n0 = list.length;
+    if (t && this.themedE) {
+      this.themeOn = true;
+      Object.assign(this, this.themedE);
+    }
+    try {
+      return fn();
+    } finally {
+      if (this.themeOn) {
+        Object.assign(this, this.plain);
+        this.themeOn = false;
+      }
+      for (let i = n0; i < list.length; i++) {
+        const o = list[i] as Phaser.GameObjects.Image;
+        if (!(o instanceof Phaser.GameObjects.Image) || !SPELL_DEPTH(o.depth) || this.spellObjs.has(o)) continue;
+        // remember the spell's own color, so another spell effect (or none) can be put on later
+        const base = o.isTinted ? (t ? (this.themedFrom.get(o.tintTopLeft) ?? o.tintTopLeft) : o.tintTopLeft) : null;
+        this.spellObjs.set(o, base);
+        if (t) o.setTint(base === null ? themeLight(t) : themeColor(base, t));
+      }
+    }
+  }
+
+  /** sprites the spells made, and their own tint (null: untinted) */
+  private spellObjs = new Map<Phaser.GameObjects.Image, number | null>();
+  /** themed color -> the color it came from (for sprites tinted inside the scope) */
+  private themedFrom = new Map<number, number>();
+
+  /** recolor every sprite the spells made to the current spell effect (or back to their own) */
+  private retint() {
+    const t = this.theme;
+    for (const [o, base] of this.spellObjs) {
+      if (!o.scene) {
+        this.spellObjs.delete(o);
+        continue;
+      }
+      if (t) o.setTint(base === null ? themeLight(t) : themeColor(base, t));
+      else if (base === null) o.clearTint();
+      else o.setTint(base);
+    }
+  }
+
+  /** a spell's color, in the spell effect's hue while the spells are drawing */
+  tint(c: number) {
+    if (!this.themeOn || !this.theme) return c;
+    const out = themeColor(c, this.theme);
+    if (this.themedFrom.size < 4096) this.themedFrom.set(out, c);
+    return out;
+  }
+
+  /** for an untinted sprite: the theme's light tint, or none */
+  get lightTint() {
+    return this.themeOn && this.theme ? themeLight(this.theme) : null;
   }
 
   private take(pool: Eff[]) {
@@ -171,7 +335,7 @@ export class Fx {
     e.a0 = alpha;
     e.a1 = 0;
     e.vx = e.vy = 0;
-    e.img.setTexture(tex).setPosition(x, y).setTint(tint).setScale(e.s0).setAlpha(alpha).setVisible(true).setRotation(0);
+    e.img.setTexture(tex).setPosition(x, y).setTint(this.tint(tint)).setScale(e.s0).setAlpha(alpha).setVisible(true).setRotation(0);
     return e;
   }
 
@@ -189,7 +353,7 @@ export class Fx {
     e.a0 = a0;
     e.a1 = a1;
     e.vx = e.vy = 0;
-    e.img.setTexture(tex).setPosition(x, y).setTint(tint).setScale(e.s0).setAlpha(a0).setVisible(true);
+    e.img.setTexture(tex).setPosition(x, y).setTint(this.tint(tint)).setScale(e.s0).setAlpha(a0).setVisible(true);
     return e;
   }
 
@@ -218,7 +382,7 @@ export class Fx {
       pts.push(x0 + dx * t + nx * off, y0 + dy * t + ny * off);
     }
     pts.push(x1, y1);
-    this.bolts.push({ pts, life: dur, dur, color, w });
+    this.bolts.push({ pts, life: dur, dur, color: this.tint(color), w });
   }
 
   /** a composite explosion: core flash, shockwave, embers, smoke, scorch and shake */
@@ -254,7 +418,14 @@ export class Fx {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
+  private pruneT = 0;
+
   update(dt: number) {
+    // forget spell sprites that are gone (some spells make and destroy one per cast)
+    if ((this.pruneT += dt) > 5) {
+      this.pruneT = 0;
+      for (const o of this.spellObjs.keys()) if (!o.scene) this.spellObjs.delete(o);
+    }
     // ~90 death bursts per second at full quality
     this.deathBudget = Math.min(30, this.deathBudget + dt * 90 * this.quality);
     for (const pool of [this.add, this.norm])

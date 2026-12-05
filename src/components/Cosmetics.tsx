@@ -1,0 +1,247 @@
+import { useState } from 'react';
+import { CHARACTERS } from '../game/data/characters';
+import { COSMETICS, IAP_MODE, KINDS, PACKS, cosById, isOwned, outfitSheet, outfitsFor, useCos, type CosKind, type CosmeticDef } from '../game/cosmetics';
+import { ACHIEVEMENTS } from '../game/achievements';
+import { useMeta } from '../game/meta';
+import { sfx } from '../game/systems/Sfx';
+import { Portrait } from './Title';
+import { fmtNum } from './common';
+
+/** the premium currency's mark */
+export const Ember = ({ big = false }: { big?: boolean }) => <span className={`ember ${big ? 'big' : ''}`} aria-label="Embers" />;
+
+export function EmberBank() {
+  const embers = useCos((s) => s.embers);
+  return (
+    <div className="bank embers-bank">
+      <Ember big /> {fmtNum(embers)}
+    </div>
+  );
+}
+
+/** how a cosmetic looks: an outfit on its hero, or a small looping preview of the effect */
+export function CosPreview({ def, heroId, scale = 2 }: { def: CosmeticDef | null; heroId: string; scale?: number }) {
+  const hero = CHARACTERS.find((c) => c.id === heroId) ?? CHARACTERS[0];
+  if (!def || def.kind === 'outfit') return <Portrait sheet={def ? outfitSheet(def, heroId) : hero.sheet} scale={scale} />;
+  const [a, b] = def.colors;
+  return (
+    <span className={`cos-fx ${def.kind} ${def.id.replace(':', '-')}`} style={{ '--a': a, '--b': b, width: 48 * scale, height: 32 * scale } as React.CSSProperties}>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+const achName = (id?: string) => ACHIEVEMENTS.find((a) => a.id === id)?.name ?? '';
+
+/** a hero to show outfits for: only heroes you own */
+function HeroPick({ hero, setHero }: { hero: string; setHero: (h: string) => void }) {
+  const owned = useMeta((s) => s.chars);
+  return (
+    <div className="cos-heroes" role="tablist" aria-label="Hero">
+      {CHARACTERS.filter((c) => owned.includes(c.id)).map((c) => (
+        <button key={c.id} role="tab" aria-selected={c.id === hero} className={c.id === hero ? 'on' : ''} onClick={() => (setHero(c.id), sfx.menu(true))} title={c.name}>
+          <Portrait sheet={c.sheet} scale={1} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function KindTabs({ kind, setKind }: { kind: CosKind; setKind: (k: CosKind) => void }) {
+  return (
+    <div className="tabs" role="tablist">
+      {KINDS.map((k) => (
+        <button key={k.id} role="tab" aria-selected={k.id === kind} className={k.id === kind ? 'on' : ''} onClick={() => (setKind(k.id), sfx.menu(true))}>
+          {k.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const firstOwnedHero = () => {
+  const chars = useMeta.getState().chars;
+  const last = (() => {
+    try {
+      return localStorage.getItem('ash-survivors-char');
+    } catch {
+      return null;
+    }
+  })();
+  return last && chars.includes(last) ? last : chars[0] ?? CHARACTERS[0].id;
+};
+
+/** the cosmetics for one kind (and hero, for outfits) */
+function itemsFor(kind: CosKind, hero: string) {
+  return kind === 'outfit' ? outfitsFor(hero) : COSMETICS.filter((c) => c.kind === kind);
+}
+
+// ------------------------------------------------------------------ Store: buy
+
+/** the Store's Cosmetics tab: buy outfits and effects with Embers */
+export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
+  const [kind, setKind] = useState<CosKind>('outfit');
+  const [hero, setHero] = useState(firstOwnedHero);
+  const embers = useCos((s) => s.embers);
+  useCos((s) => s.owned);
+  useCos((s) => s.achUnlocked);
+  const buy = useCos((s) => s.buy);
+  const items = itemsFor(kind, hero);
+  return (
+    <>
+      <KindTabs kind={kind} setKind={setKind} />
+      {kind === 'outfit' && <HeroPick hero={hero} setHero={setHero} />}
+      <div className="cos-grid">
+        {items.map((d) => {
+          const owned = isOwned(d.id);
+          const can = !owned && d.price !== undefined && embers >= d.price;
+          return (
+            <div key={d.id} className={`cos-card ${owned ? 'owned' : ''} ${d.ach ? 'ach' : ''}`}>
+              <CosPreview def={d} heroId={hero} />
+              <b className="cos-name">{d.name}</b>
+              <span className="cos-desc">{d.desc}</span>
+              {owned ? (
+                <span className="cos-state">✔ Owned · wear it in Skins</span>
+              ) : d.ach ? (
+                <span className="cos-state locked">🏆 {achName(d.ach)}</span>
+              ) : (
+                <button
+                  className={`btn small ${can ? 'gold' : ''}`}
+                  onClick={() => {
+                    if (buy(d.id)) sfx.chest();
+                    else onEmbers();
+                  }}
+                  title={can ? `Buy ${d.name}` : 'Not enough Embers'}
+                >
+                  <Ember /> {fmtNum(d.price ?? 0)}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** the Store's Embers tab: Ember packs */
+export function EmberPacks() {
+  const buyPack = useCos((s) => s.buyPack);
+  const [got, setGot] = useState<string | null>(null);
+  const test = IAP_MODE === 'test';
+  return (
+    <>
+      <p className="sub">
+        Embers buy outfits and effects. They never buy power: everything in the night is earned in the night. Every achievement pays a few Embers too.
+      </p>
+      <div className="pack-grid">
+        {PACKS.map((p) => (
+          <button
+            key={p.id}
+            className={`pack-card ${p.tag ? 'tagged' : ''}`}
+            disabled={!test}
+            onClick={() => {
+              if (buyPack(p.id)) {
+                sfx.chest();
+                setGot(p.id);
+              }
+            }}
+          >
+            {p.tag && <span className="pack-tag">{p.tag}</span>}
+            <span className="pack-pile" data-size={p.id} aria-hidden>
+              <Ember big />
+              <Ember big />
+              <Ember big />
+            </span>
+            <b>
+              <Ember /> {fmtNum(p.embers)}
+            </b>
+            <span className="pack-bonus">{p.bonus ? `+${fmtNum(p.bonus)} bonus` : ' '}</span>
+            <span className="pack-price">{test ? p.price : '🔒 at release'}</span>
+          </button>
+        ))}
+      </div>
+      <p className="iap-note">
+        {test
+          ? got
+            ? `Test purchase: +${fmtNum((PACKS.find((p) => p.id === got)?.embers ?? 0) + (PACKS.find((p) => p.id === got)?.bonus ?? 0))} Embers. No money was charged.`
+            : 'Test mode: packs are free and nothing is charged.'
+          : 'Ember packs open at release.'}
+      </p>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Skins: wear
+
+/**
+ * The Skins page: put on what you own. Outfits are per hero; the level-up and spell effects go with
+ * every hero. Changes show at once, in a run too (from the pause menu).
+ */
+export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroId?: string; onStore?: () => void }) {
+  const [kind, setKind] = useState<CosKind>('outfit');
+  const [hero, setHero] = useState(() => heroId ?? firstOwnedHero());
+  const equipped = useCos((s) => s.equipped);
+  useCos((s) => s.owned);
+  useCos((s) => s.achUnlocked);
+  const equip = useCos((s) => s.equip);
+  const items = itemsFor(kind, hero);
+  const current = kind === 'outfit' ? (equipped.outfit[hero] ?? null) : equipped[kind];
+  const blurb = KINDS.find((k) => k.id === kind)!.blurb;
+  const ownedCount = COSMETICS.filter((c) => isOwned(c.id)).length;
+  const name = (id: string | null) => (id ? cosById.get(id)?.name : null);
+
+  const wear = (id: string | null) => {
+    equip(kind, id, hero);
+    sfx.menu(true);
+  };
+
+  return (
+    <div className="modal shop skins">
+      <h2>Skins</h2>
+      <p className="sub">
+        {ownedCount} / {COSMETICS.length} collected · {heroId ? 'changes show the moment you resume' : 'what you wear shows in every run'}
+      </p>
+      <EmberBank />
+      <KindTabs kind={kind} setKind={setKind} />
+      {kind === 'outfit' && !heroId && <HeroPick hero={hero} setHero={setHero} />}
+      <p className="cos-blurb">
+        {blurb} <b>Wearing: {name(current) ?? (kind === 'outfit' ? 'their own' : 'the plain one')}</b>
+      </p>
+      <div className="cos-grid">
+        <button className={`cos-card owned ${current === null ? 'on' : ''}`} onClick={() => wear(null)}>
+          <CosPreview def={kind === 'outfit' ? null : { id: `${kind}:plain`, kind, name: '', desc: '', colors: kind === 'levelup' ? ['#a07828', '#ffe080'] : ['#5ab8ff', '#ffc060'] }} heroId={hero} />
+          <b className="cos-name">{kind === 'outfit' ? 'Default' : 'Plain'}</b>
+          <span className="cos-desc">{kind === 'outfit' ? `The ${CHARACTERS.find((c) => c.id === hero)?.name}'s own look.` : 'As the game made it.'}</span>
+          <span className="cos-state">{current === null ? '● Equipped' : 'Equip'}</span>
+        </button>
+        {items.map((d) => {
+          const owned = isOwned(d.id);
+          const on = current === d.id;
+          return (
+            <button key={d.id} className={`cos-card ${owned ? 'owned' : 'locked'} ${on ? 'on' : ''} ${d.ach ? 'ach' : ''}`} disabled={!owned} onClick={() => owned && wear(d.id)}>
+              <CosPreview def={d} heroId={hero} />
+              <b className="cos-name">{d.name}</b>
+              <span className="cos-desc">{d.desc}</span>
+              <span className={`cos-state ${owned ? '' : 'locked'}`}>
+                {on ? '● Equipped' : owned ? 'Equip' : d.ach ? `🏆 ${achName(d.ach)}` : <>🔒 <Ember /> {fmtNum(d.price ?? 0)} in the Store</>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="actions">
+        <button className="btn primary" onClick={onClose}>
+          Back
+        </button>
+        {onStore && (
+          <button className="btn gold" onClick={onStore}>
+            Store
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

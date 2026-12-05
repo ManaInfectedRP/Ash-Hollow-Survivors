@@ -612,3 +612,334 @@ html.narrow .lb-opt {
 html.short .ach-pop {
   top: 44px;
 }
+
+/* ---------------------------------------------------------------- cosmetics: Embers, Store tabs, Skins */
+
+/* the premium currency: a small flame-red crystal */
+.ember {
+  display: inline-block;
+  width: 9px;
+  height: 12px;
+  clip-path: polygon(50% 0, 100% 40%, 50% 100%, 0 40%);
+  background: linear-gradient(160deg, #fff0d0, #ff8a3a 40%, #c0202e 85%);
+  filter: drop-shadow(0 0 4px rgba(255, 110, 40, 0.8));
+  vertical-align: -1px;
+}
+.ember.big {
+  width: 14px;
+  height: 19px;
+}
+.shop .embers-bank {
+  color: #ffb07a;
+}
+.menu-btn .ember {
+  margin-right: 2px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--panel-edge);
+  padding: 0 4px;
+}
+.tabs button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  cursor: pointer;
+  border-radius: 3px 3px 0 0;
+  margin-bottom: -1px;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button.on {
+  color: var(--gold);
+  background: var(--panel);
+  border-color: var(--panel-edge);
+}
+
+.cos-heroes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 760px;
+}
+.cos-heroes button {
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+  padding: 2px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.cos-heroes button.on {
+  opacity: 1;
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(232, 184, 96, 0.4);
+}
+.cos-blurb {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.cos-blurb b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.cos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  width: min(760px, 100%);
+}
+.cos-card {
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+}
+button.cos-card {
+  cursor: pointer;
+}
+button.cos-card:hover:not(:disabled) {
+  border-color: var(--gold-dim);
+}
+.cos-card.locked {
+  opacity: 0.55;
+  cursor: default;
+}
+.cos-card.locked .portrait,
+.cos-card.locked .cos-fx {
+  filter: grayscale(0.7) brightness(0.7);
+}
+.cos-card.on {
+  border-color: var(--gold);
+  box-shadow: 0 0 10px rgba(232, 184, 96, 0.35), inset 0 0 18px rgba(232, 184, 96, 0.08);
+}
+.cos-card.ach {
+  background: linear-gradient(rgba(60, 20, 30, 0.5), var(--panel));
+}
+.cos-name {
+  font-size: 13px;
+  color: var(--gold);
+}
+.cos-desc {
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--muted);
+  min-height: 26px;
+}
+.cos-state {
+  font-size: 11px;
+  color: #b8e0a0;
+}
+.cos-card.on .cos-state {
+  color: var(--gold);
+}
+.cos-state.locked {
+  color: var(--muted);
+}
+
+/* level-up and spell effect previews: a little loop in the effect's colors */
+.cos-fx {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  background: radial-gradient(circle at 50% 60%, #1c1620, #0a080c);
+}
+.cos-fx i {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.cos-fx.levelup i {
+  width: 70%;
+  aspect-ratio: 1;
+  border: 2px solid var(--b);
+  box-shadow: 0 0 10px var(--a), inset 0 0 8px var(--a);
+  animation: cos-ring 1.6s ease-out infinite;
+  opacity: 0;
+}
+.cos-fx.levelup i:nth-child(2) {
+  animation-delay: 0.25s;
+  border-color: var(--a);
+}
+.cos-fx.levelup i:nth-child(3) {
+  width: 14px;
+  height: 14px;
+  border: none;
+  background: radial-gradient(var(--b), transparent 70%);
+  animation: cos-core 1.6s ease-out infinite;
+}
+@keyframes cos-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.1);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.2);
+    opacity: 0;
+  }
+}
+@keyframes cos-core {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.4;
+  }
+  15% {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 1;
+  }
+}
+.cos-fx.spell i {
+  width: 12px;
+  height: 12px;
+  background: radial-gradient(#fff, var(--b) 40%, var(--a) 70%, transparent 72%);
+  box-shadow: 0 0 10px var(--a);
+  animation: cos-orbit 1.4s linear infinite;
+}
+.cos-fx.spell i:nth-child(2) {
+  animation-delay: -0.47s;
+}
+.cos-fx.spell i:nth-child(3) {
+  animation-delay: -0.93s;
+}
+@keyframes cos-orbit {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg) translateX(26px) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg) translateX(26px) rotate(-360deg);
+  }
+}
+.cos-fx.spell-prism i {
+  animation: cos-orbit 1.4s linear infinite, cos-hue 2s linear infinite;
+}
+.cos-fx.spell-prism i:nth-child(2) {
+  animation-delay: -0.47s, -0.6s;
+}
+.cos-fx.spell-prism i:nth-child(3) {
+  animation-delay: -0.93s, -1.2s;
+}
+@keyframes cos-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* Ember packs */
+.pack-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 150px));
+  gap: 10px;
+}
+html.narrow .pack-grid {
+  grid-template-columns: repeat(2, minmax(0, 150px));
+}
+.pack-card {
+  position: relative;
+  background: linear-gradient(#2a1418, var(--panel));
+  border: 1px solid #6a2a20;
+  border-radius: 4px;
+  padding: 14px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.pack-card:hover:not(:disabled) {
+  border-color: #ff7a30;
+  box-shadow: 0 0 14px rgba(255, 110, 40, 0.35);
+}
+.pack-card:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.pack-card.tagged {
+  border-color: #c0602a;
+}
+.pack-tag {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #c0202e;
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.pack-pile {
+  height: 34px;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+.pack-pile .ember:nth-child(2) {
+  transform: translateY(-8px) scale(1.25);
+}
+.pack-pile[data-size='pack_s'] .ember:not(:first-child) {
+  display: none;
+}
+.pack-pile[data-size='pack_m'] .ember:nth-child(3) {
+  display: none;
+}
+.pack-card b {
+  font-size: 18px;
+  color: #ffb07a;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pack-bonus {
+  font-size: 11px;
+  color: #b8e0a0;
+}
+.pack-price {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--gold);
+  border-top: 1px solid var(--panel-edge);
+  padding-top: 6px;
+  width: 100%;
+}
+.iap-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ach-skin {
+  font-size: 10px;
+  color: #ff9ad0;
+}
+.modal.shop > .sub {
+  max-width: 680px;
+  text-align: center;
+}

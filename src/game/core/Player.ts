@@ -92,7 +92,12 @@ export class Player {
   private warned = false;
   private hurtT = 0;
   private sprite: Phaser.GameObjects.Sprite;
+  /** the sheet being worn: the hero's own, or an outfit's (cosmetics.ts) */
+  sheet: string;
   private weapon: Phaser.GameObjects.Image;
+  /** the equipped spell effect's glow behind the held weapon */
+  private weaponGlow: Phaser.GameObjects.Image;
+  private weaponTint: number | null = null;
   private shadow: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
   private bones: Record<string, Bone>;
@@ -105,12 +110,15 @@ export class Player {
     readonly char: CharacterDef,
     x: number,
     y: number,
+    sheet?: string,
   ) {
     this.x = x;
     this.y = y;
     this.shadow = g.add.image(x, y, 'shadow').setDepth(DEPTH.PLAYER - 1).setScale(1.1, 1);
-    this.sprite = g.add.sprite(x, y + this.hh, char.sheet, 'idle0').setOrigin(0.5, 1).setDepth(DEPTH.PLAYER);
-    this.sprite.play(`${char.sheet}-idle`);
+    this.sheet = sheet && g.textures.exists(sheet) ? sheet : char.sheet;
+    this.sprite = g.add.sprite(x, y + this.hh, this.sheet, 'idle0').setOrigin(0.5, 1).setDepth(DEPTH.PLAYER);
+    this.sprite.play(`${this.sheet}-idle`);
+    this.weaponGlow = g.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER).setScale(0.5).setVisible(false);
     this.weapon = g.add.image(x, y, `weapon-${char.held}`, 'r0').setDepth(DEPTH.PLAYER + 1);
     this.bar = g.add.graphics().setDepth(DEPTH.PLAYER + 2);
     this.bones = g.cache.json.get('player-bones') as Record<string, Bone>;
@@ -118,6 +126,28 @@ export class Player {
     const kb = g.input.keyboard;
     if (kb)
       this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as Record<string, Phaser.Input.Keyboard.Key>;
+  }
+
+  /** put on another outfit (its sheet must be loaded) */
+  setSheet(key: string) {
+    if (key === this.sheet || !this.g.textures.exists(key)) return;
+    this.sheet = key;
+    const frame = this.sprite.frame.name;
+    this.sprite.stop();
+    this.sprite.setTexture(key, frame);
+    if (!this.dead) this.sprite.play(`${key}-${this.moving ? 'run' : 'idle'}`);
+  }
+
+  /** the equipped spell effect colors the weapon in hand and lights it from behind (null: none) */
+  setWeaponTint(tint: number | null) {
+    this.weaponTint = tint;
+    if (tint === null) {
+      this.weapon.clearTint();
+      this.weaponGlow.setVisible(false);
+    } else {
+      this.weapon.setTint(tint);
+      this.weaponGlow.setTint(tint);
+    }
   }
 
   applyStats(s: Stats) {
@@ -266,6 +296,7 @@ export class Player {
     this.sprite.stop();
     this.sprite.setFrame('dead');
     this.weapon.setVisible(false);
+    this.weaponGlow.setVisible(false);
     this.bar.clear();
     sfx.death();
     this.g.onPlayerDied();
@@ -320,7 +351,7 @@ export class Player {
 
     // ---- sprite
     const s = this.sprite;
-    const anim = `${this.char.sheet}-${this.moving ? 'run' : 'idle'}`;
+    const anim = `${this.sheet}-${this.moving ? 'run' : 'idle'}`;
     if (this.hurtT > 0) {
       this.hurtT -= dt;
       if (s.anims.isPlaying) s.stop();
@@ -379,6 +410,7 @@ export class Player {
     const b = this.bones[s.frame.name];
     if (!b?.show) {
       this.weapon.setVisible(false);
+      this.weaponGlow.setVisible(false);
       return;
     }
     const fw = s.frame.width;
@@ -394,6 +426,10 @@ export class Player {
       .setScale(this.facing, 1)
       .setAlpha(s.alpha)
       .setVisible(true);
+    if (this.weaponTint !== null) {
+      const pulse = 0.35 + 0.12 * Math.sin(performance.now() / 180);
+      this.weaponGlow.setPosition(this.weapon.x, this.weapon.y).setAlpha(pulse * s.alpha).setVisible(true);
+    }
   }
 
   destroy() {
@@ -401,6 +437,7 @@ export class Player {
     this.tentacles = [];
     this.sprite.destroy();
     this.weapon.destroy();
+    this.weaponGlow.destroy();
     this.shadow.destroy();
     this.bar.destroy();
     this.follow.destroy();
