@@ -336,7 +336,6 @@ export class GameScene extends Phaser.Scene {
     // the spell effect first: the starting spells are made in its colors
     this.applyCosmetics();
     const unsubCos = useCos.subscribe(() => (this.cosDirty = true));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubCos);
     this.arsenal.recalc();
     this.flowGfx = this.add.graphics().setDepth(DEPTH.TOP);
     cam.startFollow(this.player.follow, true, 1, 1);
@@ -452,7 +451,13 @@ export class GameScene extends Phaser.Scene {
     if (cheating()) this.markCheated();
     const onHidden = () => document.hidden && this.togglePause(true);
     document.addEventListener('visibilitychange', onHidden);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    // let go of everything outside the scene when it stops: a restart (SHUTDOWN), or the whole game torn
+    // down (DESTROY, which comes without a SHUTDOWN – a dev-server hot reload does it). Listeners left
+    // on the shared bus would run on a dead scene and throw, cutting off the live scene's listeners.
+    const cleanup = () => {
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+      this.events.off(Phaser.Scenes.Events.DESTROY, cleanup);
+      unsubCos();
       bus.off('pick', onPick);
       bus.off('resume', onResume);
       bus.off('pause', onPause);
@@ -476,7 +481,9 @@ export class GameScene extends Phaser.Scene {
       for (const b of this.bosses) b.destroy();
       this.deep?.destroy();
       this.world.destroy();
-    });
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
   }
 
   // ------------------------------------------------------------------ flow
