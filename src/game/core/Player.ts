@@ -62,6 +62,9 @@ interface Bone {
 }
 
 /** The survivor: 8-way movement (keys or touch stick), the held weapon on the Ash & Hollow bone rig. */
+/** px from the sprite's feet up to the helmet lamp: heroes with a tall hat wear the helmet higher */
+const LAMP_UP: Record<string, number> = { witchhunter: 27, plague: 27 };
+
 export class Player {
   x: number;
   y: number;
@@ -81,7 +84,7 @@ export class Player {
   private invuln = 0;
   /** seconds of frost slow left */
   private slowT = 0;
-  private revivesUsed = 0;
+  revivesUsed = 0;
   /**
    * Momentum 0..1: fills while you keep moving (~8 s), drains once you stand still. At full: +30% XP
    * and +20% spell damage.
@@ -107,6 +110,8 @@ export class Player {
   private wfx: WeaponFx | null = null;
   private aura: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private auraAcc = 0;
+  /** a miner's helmet lamp (the Deep's outfits): a glow on the brow, drawn over the dark. Looks only */
+  private lamp: Phaser.GameObjects.Image | null = null;
   /** how much bigger the outfit draws the hero (the Yeti): looks only, the hitbox stays */
   private size = 1;
   private shadow: Phaser.GameObjects.Image;
@@ -148,6 +153,37 @@ export class Player {
     this.sprite.stop();
     this.sprite.setTexture(key, frame);
     if (!this.dead) this.sprite.play(`${key}-${this.moving ? 'run' : 'idle'}`);
+  }
+
+  /** light the outfit's helmet lamp (a colour), or put it out (null) */
+  setLamp(color: number | null) {
+    if (color === null) {
+      this.lamp?.destroy();
+      this.lamp = null;
+      return;
+    }
+    // over the Ashen Deep's darkness (which sits at PLAYER + 4), so the lamp burns in the black
+    this.lamp ??= this.g.add.image(this.x, this.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6);
+    this.lamp.setTint(color);
+    this.placeLamp();
+  }
+
+  /** the lamp on the helmet's front: where tools/miners.py draws it, a little above the head's top */
+  private placeLamp() {
+    const l = this.lamp;
+    if (!l) return;
+    const s = this.sprite;
+    if (this.dead || !s.visible) {
+      l.setVisible(false);
+      return;
+    }
+    const k = this.size;
+    const up = LAMP_UP[this.char.id] ?? 23;
+    const flicker = 0.85 + 0.1 * Math.sin(performance.now() / 90) + 0.05 * Math.sin(performance.now() / 37);
+    l.setPosition(s.x + 4.5 * k * this.facing, s.y - up * k)
+      .setScale(0.26 * k * flicker)
+      .setAlpha(0.9 * s.alpha)
+      .setVisible(true);
   }
 
   /** draw the hero (and the weapon in hand, and the shadow) this much bigger */
@@ -211,6 +247,21 @@ export class Player {
     sfx.hurt();
     this.g.fx.shake(0.18);
     this.g.fx.flash(this.x, this.y, 6, 26, 0xff3030, 0.25, 0.6);
+    if (this.hp <= 0) {
+      this.hp = 0;
+      if (this.revivesUsed < this.stats.revival) this.rekindle();
+      else this.die();
+    }
+  }
+
+  /**
+   * Life lost to the Hollow Dark (the Ashen Deep): no armor, no flinch, no invulnerability window.
+   * Rekindle still saves you.
+   */
+  drain(dmg: number) {
+    if (this.dead || dmg <= 0 || this.g.attract || useCheats.getState().god) return;
+    this.hp -= dmg;
+    this.g.dmgNums.player(this.x, this.y - this.hh - 8, dmg);
     if (this.hp <= 0) {
       this.hp = 0;
       if (this.revivesUsed < this.stats.revival) this.rekindle();
@@ -338,6 +389,7 @@ export class Player {
 
   die() {
     this.dead = true;
+    this.lamp?.setVisible(false);
     this.sprite.stop();
     this.sprite.setFrame('dead');
     this.weapon.setVisible(false);
@@ -410,6 +462,7 @@ export class Player {
     this.shadow.setPosition(this.x, this.y + this.hh - 1);
     this.follow.setPosition(this.x, this.y);
     this.placeWeapon();
+    this.placeLamp();
     this.shed(dt);
 
     // ---- HP bar under the feet
@@ -503,6 +556,7 @@ export class Player {
     this.sprite.destroy();
     this.weapon.destroy();
     this.weaponGlow.destroy();
+    this.lamp?.destroy();
     this.aura?.destroy();
     this.shadow.destroy();
     this.bar.destroy();

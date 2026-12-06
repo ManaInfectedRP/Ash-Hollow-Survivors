@@ -4,6 +4,7 @@ import { BASE_STATS, type Stats } from '../core/Player';
 import type { GameScene } from '../scenes/GameScene';
 import { PRESTIGE_MUL, WEAPONS, type Weapon } from './weapons';
 import { applyMeta } from '../meta';
+import { omenDef } from '../deep/defs';
 
 /** Passive relics: each level adds a flat step to one stat. */
 export interface PassiveDef {
@@ -73,9 +74,13 @@ export class Arsenal {
   /** n distinct random offers (owned things that can still grow, new things while slots are free) */
   offers(n = 3): Offer[] {
     const pool: { o: Offer; w: number }[] = [];
+    // an Omen armed for a Deep expedition bends the cards toward its kind of magic
+    const omenId = this.g.deep?.run.omen;
+    const omen = omenId ? omenDef(omenId) : null;
+    const om = (id: string) => (omen?.boost.includes(id) ? 3 : 1);
     for (const w of this.weapons)
       if (w.level < w.def.max)
-        pool.push({ o: { kind: 'weapon', id: w.def.id, name: w.def.name, icon: w.def.icon, level: w.level + 1, isNew: false, desc: w.def.desc[w.level], prestige: w.prestige }, w: 1.4 });
+        pool.push({ o: { kind: 'weapon', id: w.def.id, name: w.def.name, icon: w.def.icon, level: w.level + 1, isNew: false, desc: w.def.desc[w.level], prestige: w.prestige }, w: 1.4 * om(w.def.id) });
       else {
         // maxed: offer to start it over for a permanent damage bonus
         const p = w.prestige + 1;
@@ -91,16 +96,18 @@ export class Arsenal {
             desc: `Back to level 1 – ×${PRESTIGE_MUL} damage for good (×${+total.toFixed(2)} in total)`,
             prestige: p,
           },
-          w: 1.2,
+          w: 1.2 * om(w.def.id),
         });
       }
     if (this.weapons.length < MAX_SPELLS)
       for (const d of WEAPONS)
-        if (this.g.player.char.spells.includes(d.id) && !this.weapons.some((w) => w.def === d)) pool.push({ o: { kind: 'weapon', id: d.id, name: d.name, icon: d.icon, level: 1, isNew: true, desc: d.desc[0] }, w: 1 });
+        if (this.g.player.char.spells.includes(d.id) && !this.weapons.some((w) => w.def === d) && !omen?.ban.includes(d.id))
+          pool.push({ o: { kind: 'weapon', id: d.id, name: d.name, icon: d.icon, level: 1, isNew: true, desc: d.desc[0] }, w: om(d.id) });
     for (const p of PASSIVES) {
       const lv = this.passives.get(p.id);
-      if (lv !== undefined && lv < p.max) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: lv + 1, isNew: false, desc: p.desc }, w: 1 });
-      else if (lv === undefined && this.passives.size < MAX_PASSIVES) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: 1, isNew: true, desc: p.desc }, w: 0.7 });
+      const rw = omen?.relics ?? 1;
+      if (lv !== undefined && lv < p.max) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: lv + 1, isNew: false, desc: p.desc }, w: rw });
+      else if (lv === undefined && this.passives.size < MAX_PASSIVES) pool.push({ o: { kind: 'passive', id: p.id, name: p.name, icon: p.icon, level: 1, isNew: true, desc: p.desc }, w: 0.7 * rw });
     }
     const out: Offer[] = [];
     while (out.length < n && pool.length) {

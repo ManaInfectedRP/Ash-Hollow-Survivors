@@ -7,13 +7,25 @@ import { Portrait } from './Title';
 import { sfx } from '../game/systems/Sfx';
 import { Icon, fmtNum } from './common';
 import { CosmeticsStore, EmberBank, EmberPacks } from './Cosmetics';
+import { DEEP_OPEN, DeepUpgrades } from './Deep';
+import { useDeep } from '../game/deep/deepMeta';
 
-export type StoreTab = 'heroes' | 'cosmetics' | 'embers';
+export type StoreTab = 'heroes' | 'cosmetics' | 'embers' | 'deep';
 const TABS: { id: StoreTab; name: string }[] = [
   { id: 'heroes', name: 'Heroes' },
+  ...(DEEP_OPEN ? [{ id: 'deep' as const, name: 'The Deep' }] : []),
   { id: 'cosmetics', name: 'Cosmetics' },
   { id: 'embers', name: 'Embers' },
 ];
+
+function TitaniteBank() {
+  const ti = useDeep((s) => s.titanite);
+  return (
+    <div className="bank">
+      <Icon id="titanite" size={14} /> {fmtNum(ti)} Titanite
+    </div>
+  );
+}
 
 /**
  * The Store: unlock heroes with banked gold, then open a hero to buy blessings in their own skill
@@ -44,6 +56,17 @@ export function Shop({ onClose, hero = null, tab: tab0 = 'heroes' }: { onClose: 
       ))}
     </div>
   );
+  const head = (title: string, bankEl: React.ReactNode, sub?: string) => (
+    <>
+      <header className="page-head">
+        <h2>{title}</h2>
+        {tabs}
+        {bankEl}
+      </header>
+      {sub && <p className="sub page-sub">{sub}</p>}
+    </>
+  );
+
   const back = (
     <div className="actions">
       <button className="btn primary" onClick={onClose}>
@@ -52,12 +75,19 @@ export function Shop({ onClose, hero = null, tab: tab0 = 'heroes' }: { onClose: 
     </div>
   );
 
+  if (tab === 'deep')
+    return (
+      <div className="modal shop">
+        {head('The Deep', <TitaniteBank />, 'Titanite from the Ashen Deep buys a brighter lantern, longer torches and bigger blasts. These are never lost.')}
+        <DeepUpgrades />
+        {back}
+      </div>
+    );
+
   if (tab !== 'heroes')
     return (
       <div className="modal shop">
-        <h2>{tab === 'embers' ? 'Embers' : 'Cosmetics'}</h2>
-        {tabs}
-        <EmberBank />
+        {head(tab === 'embers' ? 'Embers' : 'Cosmetics', <EmberBank />)}
         {tab === 'cosmetics' ? <CosmeticsStore onEmbers={() => (setTab('embers'), sfx.menu(true))} /> : <EmberPacks />}
         {back}
       </div>
@@ -65,10 +95,7 @@ export function Shop({ onClose, hero = null, tab: tab0 = 'heroes' }: { onClose: 
 
   return (
     <div className="modal shop">
-      <h2>The Bonfire</h2>
-      {tabs}
-      <p className="sub">Unlock a hero, then open them to buy blessings in their own tree. Die, and that hero's tree burns.</p>
-      {bank}
+      {head('The Bonfire', bank, "Unlock a hero, then open them to buy blessings in their own tree. Die, and that hero's tree burns.")}
       <div className="shop-chars">
         {CHARACTERS.map((c) => {
           const owned = chars.includes(c.id);
@@ -137,12 +164,12 @@ function HeroTree({ charId, bank, onBack }: { charId: string; bank: React.ReactN
   const [confirm, setConfirm] = useState(false);
   const spent = treeRanks(ranks) > 0;
   return (
-    <div className="modal shop">
+    <div className="modal shop hero-tree">
       <div className="hero-head">
         <Portrait sheet={c.sheet} scale={2} />
         <div>
           <h2>{c.name}</h2>
-          <p className="sub">Blessings for {c.name} alone. They burn away if {c.name} dies – slay the Ashen King to keep them.</p>
+          <p className="sub page-sub">Blessings for {c.name} alone. They burn away if {c.name} dies – slay the Ashen King to keep them.</p>
         </div>
       </div>
       {bank}

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { CHARACTERS } from './data/characters';
 import { useCheats } from './cheats';
 import { calendarSeason, type Season } from './seasons';
+import { DEEP_OPEN } from './deep/defs';
 
 /**
  * Cosmetics: outfits, level-up effects and spell effects. They change how a run looks and never how
@@ -49,6 +50,8 @@ export interface CosmeticDef {
   season?: Season;
   /** outfit: the hero is drawn this much bigger (the Yeti) */
   scale?: number;
+  /** outfit: a lamp on the helmet that glows this colour (the Deep's miners): looks only */
+  lamp?: number;
 }
 
 export const KINDS: { id: CosKind; name: string; blurb: string }[] = [
@@ -56,6 +59,13 @@ export const KINDS: { id: CosKind; name: string; blurb: string }[] = [
   { id: 'weapon', name: 'Weapons', blurb: 'The weapon in your hero’s hand: a new look, and what it sheds as you fight.' },
   { id: 'levelup', name: 'Level-up', blurb: 'What bursts out of you on every level-up.' },
   { id: 'spell', name: 'Spell effects', blurb: 'The color of every spell, blast and blade you cast – and of the weapon in your hand.' },
+];
+
+/** the Ashen Deep's outfits for every hero, earned down there; ids match tools/miners.py */
+const DEEP_OUTFITS: CosmeticDef[] = [
+  { id: 'outfit:miner', kind: 'outfit', skin: 'miner', name: 'Ember Miner', desc: 'Every hero. Canvas, coal dust and a brass helmet, its lamp lit. Clear a node of the Ashen Deep.', ach: 'deep1', colors: ['#a07a44', '#ffe080'], lamp: 0xfff0b0 },
+  { id: 'outfit:cavedweller', kind: 'outfit', skin: 'cavedweller', name: 'Cave Dweller', desc: 'Every hero. Grey rags, sunless skin, eyes that catch the light, a candle on an iron pot. Bring an expedition of 3 nodes home.', ach: 'deepExpedition', colors: ['#4e5238', '#ff8a30'], lamp: 0xff9a40 },
+  { id: 'outfit:deepdelver', kind: 'outfit', skin: 'deepdelver', name: 'Deep Delver', desc: 'Every hero. Crystal-iron plate with titanite burning in its brow. Clear depth 10 of the Ashen Deep.', ach: 'deep10', colors: ['#1e2638', '#70c8ff'], lamp: 0x70c8ff },
 ];
 
 const OUTFIT_PRICE = 800;
@@ -150,6 +160,8 @@ export const COSMETICS: CosmeticDef[] = [
     colors: [a, b],
   })),
   { id: 'outfit:gildedflame', kind: 'outfit', skin: 'gildedflame', name: 'Gilded Flame', desc: 'Every hero. Slay the Ashen King with every hero.', ach: 'kingHeroesAll', colors: ['#d09a20', '#ffc040'] },
+  // ---- the Ashen Deep's outfits (tools/miners.py): a helmet whose lamp burns, from the Deep's achievements
+  ...(DEEP_OPEN ? DEEP_OUTFITS : []),
 
   // ---- weapons: two per hero in the Store
   ...CHARACTERS.flatMap((c) =>
@@ -393,6 +405,13 @@ export function scaleFor(heroId: string) {
   const id = useCos.getState().equipped.outfit[heroId];
   const def = id ? cosById.get(id) : undefined;
   return def && isOwned(def.id) ? (def.scale ?? 1) : 1;
+}
+
+/** the glow of the helmet lamp the hero's outfit has, if it has one */
+export function lampFor(heroId: string) {
+  const id = useCos.getState().equipped.outfit[heroId];
+  const def = id ? cosById.get(id) : undefined;
+  return def && isOwned(def.id) ? (def.lamp ?? null) : null;
 }
 
 /** the hero's equipped weapon skin (if still owned): its sheet and what it sheds */

@@ -15,11 +15,13 @@ import { CHAR_PRICES, treeRanks, useMeta } from '../game/meta';
 import { DIFFICULTIES, difficultyOf, type Difficulty } from '../game/difficulty';
 import { TOP10_OPEN } from '../game/leaderboard';
 import { ACHIEVEMENTS, useAch } from '../game/achievements';
+import { DEEP_OPEN, DeepMap } from './Deep';
 
 const LAST_KEY = 'ash-survivors-char';
 const PER_PAGE = 4;
 const HORDE_KEY = 'ash-survivors-horde';
 const DIFF_KEY = 'ash-survivors-difficulty';
+
 export const HORDES = [
   { mul: 1, label: 'Horde', peak: '5k' },
   { mul: 2, label: 'Legion', peak: '10k' },
@@ -63,7 +65,7 @@ const STEPS: { id: TitleView; label: string }[] = [
 ];
 
 /** where Back / Esc leads from each page */
-const BACK: Partial<Record<TitleView, TitleView>> = { hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', skins: 'main', top10: 'main', achievements: 'main', settings: 'main' };
+const BACK: Partial<Record<TitleView, TitleView>> = { deep: 'main', hero: 'main', difficulty: 'hero', horde: 'difficulty', store: 'main', skins: 'main', top10: 'main', achievements: 'main', settings: 'main' };
 
 export function Title() {
   const screen = useGame((s) => s.screen);
@@ -146,6 +148,16 @@ export function Title() {
     window.setTimeout(() => setExitNote(true), 250);
   };
 
+  if (view === 'deep')
+    return (
+      <DeepMap
+        charId={char.id}
+        diff={diff === 'bloodbath' ? 'normal' : diff}
+        onBack={back}
+        onStore={() => (setStoreBack('deep'), setStoreHero(null), setStoreTab('deep'), go('store'))}
+      />
+    );
+
   if (view === 'main') {
     return (
       <div className="title-screen">
@@ -159,6 +171,11 @@ export function Title() {
             <button className="btn primary menu-btn" autoFocus onClick={() => go('hero')}>
               Play
             </button>
+            {DEEP_OPEN && (
+              <button className="btn menu-btn deep-btn" onClick={() => go('deep')} title="Follow the Ember Cart down into the mine">
+                The Ashen Deep
+              </button>
+            )}
             <button className="btn gold menu-btn" onClick={() => (setStoreBack('main'), setStoreHero(null), setStoreTab('heroes'), go('store'))}>
               Store <span className="menu-aside"><span className="coin" /> {fmtNum(gold)}</span>
             </button>
@@ -328,6 +345,11 @@ export function Title() {
               <button className="btn" onClick={back}>
                 Back
               </button>
+              {DEEP_OPEN && (
+                <button className="btn deep-btn" onClick={() => (save(LAST_KEY, char.id), save(DIFF_KEY, diff), go('deep'))} title="Take this hero down into the Ashen Deep">
+                  The Ashen Deep
+                </button>
+              )}
               <button className={`btn ${diff === 'bloodbath' ? 'danger' : 'primary'}`} onClick={start}>
                 {diff === 'bloodbath' ? 'Begin the Bloodbath' : 'Begin the Night'}
               </button>

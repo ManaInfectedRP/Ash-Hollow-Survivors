@@ -6,6 +6,7 @@ import { sfx } from '../systems/Sfx';
 import { F_BEARER, F_GILDED } from './Horde';
 import { enemyIndex } from '../data/enemies';
 import { ach } from '../achievements';
+import { useDeep } from '../deep/deepMeta';
 
 /**
  * Random events that tear the world open near the player:
@@ -542,9 +543,102 @@ class BonfireShrine implements Incursion {
   }
 }
 
+// ------------------------------------------------------------------ Brimstone vein
+
+/**
+ * A Brimstone vein breaks the surface: stand at it for a moment to mine the Ember Cart's fuel for
+ * the Ashen Deep. What you mine is stored at once (up to what the bunker holds).
+ */
+class BrimstoneVein implements Incursion {
+  readonly kind = 'brimstone' as const;
+  private t = 0;
+  private charge = 0;
+  private done = false;
+  private parts: Phaser.GameObjects.Image[] = [];
+  private glow: Phaser.GameObjects.Image;
+  private gfx: Phaser.GameObjects.Graphics;
+  private x: number;
+  private y: number;
+  private static LIFE = 45;
+  private static R = 28;
+  private static NEED = 2;
+
+  constructor(private g: GameScene) {
+    const p = g.player;
+    let x = p.x + 240;
+    let y = p.y;
+    for (let k = 0; k < 10; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = rand(220, 300);
+      x = p.x + Math.cos(a) * d;
+      y = p.y + Math.sin(a) * d * 0.8;
+      if (!g.field.blockedAt(x, y) && !g.field.blockedAt(x + 16, y) && !g.field.blockedAt(x - 16, y)) break;
+    }
+    this.x = x;
+    this.y = y;
+    for (const [dx, dy, s] of [[-8, 2, 1.6], [6, 0, 2], [0, 6, 1.3], [12, 6, 1.1]] as const)
+      this.parts.push(g.add.image(x + dx, y + dy, 'b:crystal').setOrigin(0.5, 1).setScale(s).setTint(0xffd040).setDepth(DEPTH.PROPS));
+    this.glow = g.add.image(x, y - 10, 'glow').setTint(0xffd040).setBlendMode(Phaser.BlendModes.ADD).setScale(1.6).setDepth(DEPTH.PROPS + 1);
+    this.gfx = g.add.graphics().setDepth(DEPTH.FX);
+    g.banner('A Brimstone vein breaks the surface');
+    sfx.ember();
+  }
+
+  target() {
+    return this.done ? null : { x: this.x, y: this.y, color: 0xffd040 };
+  }
+
+  update(dt: number) {
+    const g = this.g;
+    const p = g.player;
+    this.t += dt;
+    this.glow.setAlpha((this.done ? 0.2 : 0.5) * (0.85 + 0.15 * Math.sin(this.t * 6)));
+    this.gfx.clear();
+    if (this.done) {
+      const k = (this.t - this.doneT) / 1.2;
+      for (const o of this.parts) o.setAlpha(1 - k);
+      return k >= 1;
+    }
+    if (Math.random() < 0.25) g.fx.embers.emitParticleAt(this.x + rand(-10, 10), this.y - 12, 1);
+    const inside = (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < BrimstoneVein.R ** 2 && !p.dead;
+    this.charge = Math.max(0, this.charge + (inside ? dt : -dt * 0.7));
+    if (this.charge > 0) {
+      const k = this.charge / BrimstoneVein.NEED;
+      this.gfx.lineStyle(3, 0x000000, 0.5).strokeCircle(this.x, this.y, BrimstoneVein.R + 3);
+      this.gfx.lineStyle(2, 0xffd040, 1);
+      this.gfx.beginPath();
+      this.gfx.arc(this.x, this.y, BrimstoneVein.R + 3, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
+      this.gfx.strokePath();
+    }
+    if (this.charge >= BrimstoneVein.NEED) this.mine();
+    if (this.t > BrimstoneVein.LIFE && !this.done) {
+      g.banner('The vein sinks back into the earth');
+      return true;
+    }
+    return false;
+  }
+
+  private doneT = 0;
+  private mine() {
+    const g = this.g;
+    this.done = true;
+    this.doneT = this.t;
+    const got = useDeep.getState().addFuel(30 + Math.floor(g.director.t / 60) * 4);
+    g.fx.flash(this.x, this.y, 10, 80, 0xffd040, 0.6, 1);
+    sfx.pickup();
+    g.banner(got > 0 ? `+${got} Brimstone for the Ember Cart` : 'Your Brimstone bunker is full');
+  }
+
+  destroy() {
+    for (const o of this.parts) o.destroy();
+    this.glow.destroy();
+    this.gfx.destroy();
+  }
+}
+
 // ------------------------------------------------------------------ manager
 
-export type IncursionKind = 'portal' | 'rift' | 'gilded' | 'bloodmoon' | 'shrine' | 'bearer';
+export type IncursionKind = 'portal' | 'rift' | 'gilded' | 'bloodmoon' | 'shrine' | 'bearer' | 'brimstone';
 
 export class Incursions {
   private list: Incursion[] = [];
@@ -573,7 +667,8 @@ export class Incursions {
     const g = this.g;
     const p = g.player;
     // one Blood Moon / shrine / wanderer at a time
-    if ((kind === 'gilded' || kind === 'bloodmoon' || kind === 'shrine') && this.list.some((x) => x.kind === kind)) return;
+    if ((kind === 'gilded' || kind === 'bloodmoon' || kind === 'shrine' || kind === 'brimstone') && this.list.some((x) => x.kind === kind)) return;
+    if (kind === 'brimstone') return void this.list.push(new BrimstoneVein(g));
     if (kind === 'gilded') return void this.list.push(new GildedWanderer(g));
     if (kind === 'bloodmoon') return void this.list.push(new BloodMoon(g));
     if (kind === 'shrine') return void this.list.push(new BonfireShrine(g));

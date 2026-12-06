@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DeepActions } from './Deep';
 import { bus } from '../game/bus';
 import { useGame } from '../stores/game';
 import { Icon, Pips, Stars, fmtNum, fmtTime } from './common';
@@ -45,6 +46,7 @@ export function Hud() {
   const boss = useGame((s) => s.boss);
   const showFlow = useGame((s) => s.showFlow);
   const endless = useGame((s) => s.endless);
+  const deep = useGame((s) => s.deep);
   if (screen === 'title') return null;
   return (
     <div className="hud">
@@ -78,6 +80,20 @@ export function Hud() {
             <div className="fill" style={{ width: `${hud.momentum * 100}%` }} />
           </div>
           {endless && <div className="endless-tag">ENDLESS ×2</div>}
+          {deep && (
+            <div className="deep-hud" title="Follow the Ember Cart to the vein. Outside its light the Hollow Dark stacks on you. Inside it, every kill heals you a little (Ember Leech).">
+              <div className="deep-depth">
+                DEPTH {deep.depth}
+                {deep.city ? ' · CITY' : ''} · <Icon id="titanite" size={9} /> {deep.titanite}
+              </div>
+              <div className="deep-track">
+                <div className="fill" style={{ width: `${deep.progress * 100}%` }} />
+                <span className="cart" style={{ left: `${deep.progress * 100}%` }} />
+              </div>
+              {deep.waiting && <div className="deep-note">the cart waits</div>}
+              {deep.dark > 0 && <div className={`deep-dark ${deep.dark >= 20 ? 'deep' : ''}`}>◐ {deep.dark} dark</div>}
+            </div>
+          )}
         </div>
         <div className="counters">
           <div className="kills">
@@ -110,6 +126,7 @@ export function Hud() {
           </div>
         </div>
       )}
+      <DeepActions />
       <Banner />
       <Toast />
     </div>

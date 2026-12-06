@@ -11,7 +11,7 @@ import { COSMETICS, achEmbers, useCos } from './cosmetics';
  * Achievements: unlocked once, kept forever (a death never takes one away), each paying a little
  * gold into the bank. Saved in localStorage next to the meta save.
  */
-export type AchGroup = 'night' | 'slaughter' | 'bosses' | 'power' | 'events' | 'collection';
+export type AchGroup = 'night' | 'slaughter' | 'bosses' | 'power' | 'events' | 'deep' | 'collection';
 
 export const ACH_GROUPS: { id: AchGroup; name: string }[] = [
   { id: 'night', name: 'The Night' },
@@ -19,6 +19,7 @@ export const ACH_GROUPS: { id: AchGroup; name: string }[] = [
   { id: 'bosses', name: 'Great Souls' },
   { id: 'power', name: 'Power' },
   { id: 'events', name: 'Omens' },
+  { id: 'deep', name: 'The Ashen Deep' },
   { id: 'collection', name: 'The Bonfire' },
 ];
 
@@ -34,6 +35,8 @@ export interface AchStats {
   /** longest time reached in the endless night (game clock, so it starts past 15:00) */
   bestEndless: number;
   bestPrestige: number;
+  /** the deepest Ashen Deep node cleared */
+  deepest?: number;
   /** heroes that have slain the Ashen King */
   kingHeroes: string[];
   /** deaths per hero */
@@ -113,6 +116,11 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'prestige3', group: 'power', name: 'Thrice Reforged', desc: 'Prestige one spell three times', icon: 'frost_longsword', reward: 500, progress: (s) => [s.bestPrestige, 3] },
 
   // omens
+  { id: 'deep1', group: 'deep', name: 'Into the Deep', desc: 'Clear a node of the Ashen Deep', icon: 'titanite', reward: 100 },
+  { id: 'deep10', group: 'deep', name: 'Deeper Down', desc: 'Clear depth 10 of the Ashen Deep', icon: 'frost_spear', reward: 400, progress: (s) => [s.deepest ?? 0, 10] },
+  { id: 'deep25', group: 'deep', name: 'The Bottomless', desc: 'Clear depth 25 of the Ashen Deep', icon: 'obsidian_shield', reward: 1500, progress: (s) => [s.deepest ?? 0, 25] },
+  { id: 'deepCity', group: 'deep', name: 'Ruin Delver', desc: 'Clear a ruined city in the Ashen Deep', icon: 'ashen_regalia', reward: 300 },
+  { id: 'deepExpedition', group: 'deep', name: 'Back from Below', desc: 'Bring an expedition of 3 nodes or more home', icon: 'hunter_leathers', reward: 250 },
   { id: 'gilded', group: 'events', name: "Fortune's Fool", desc: 'Slay a Gilded Wanderer', icon: 'buckler', reward: 200 },
   { id: 'shard', group: 'events', name: 'Scorched Earth', desc: 'Set off an Ember Shard', icon: 'flask_shard', reward: 50 },
   { id: 'shrine', group: 'events', name: 'Keeper of the Flame', desc: 'Kindle a bonfire shrine', icon: 'ember_robes', reward: 100 },
@@ -309,6 +317,18 @@ export const ach = {
   event(id: 'gilded' | 'shard' | 'shrine' | 'rekindle') {
     if (!live) return;
     unlock(id);
+  },
+  /** an Ashen Deep node was cleared */
+  deep(depth: number, city: boolean) {
+    if (!live) return;
+    patchStats({ deepest: Math.max(useAch.getState().stats.deepest ?? 0, depth) });
+    unlock('deep1');
+    if (city) unlock('deepCity');
+    checkProgress();
+  },
+  /** an expedition made it back to the surface */
+  deepHome(nodes: number) {
+    if (nodes >= 3) unlock('deepExpedition');
   },
   /** the run ended in a death */
   died(charId: string) {

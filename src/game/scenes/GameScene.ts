@@ -25,13 +25,17 @@ import { SRC_BLAST, WEAPONS } from '../weapons/weapons';
 import { useGame, type DamageRow, type Offer } from '../../stores/game';
 import { useMeta } from '../meta';
 import { ach } from '../achievements';
-import { equippedFx, sheetFor, scaleFor, useCos, weaponFor } from '../cosmetics';
+import { equippedFx, lampFor, sheetFor, scaleFor, useCos, weaponFor } from '../cosmetics';
 import { ensureAnims, loadSheet, queueSheet } from '../gfx/sheets';
 import { playLevelUp } from '../gfx/levelUpFx';
 import { cheating, useCheats, type CheatAction } from '../cheats';
 import { BOSSES } from '../data/bosses';
 import { MAX_SPELLS } from '../weapons/arsenal';
 import { difficultyOf, scoreOf, type Difficulty } from '../difficulty';
+import { Deep, type DeepRun } from '../deep/Deep';
+import { Tunnel } from '../deep/Tunnel';
+import { deepStats, nodeAt, travelCost } from '../deep/defs';
+import { useDeep } from '../deep/deepMeta';
 
 /** the endless night offers to cash out every this many seconds of game time */
 const CHECKPOINT = 15 * 60;
@@ -51,11 +55,31 @@ export interface Corpse {
 
 export interface RunConfig {
   charId?: string;
-  mode?: 'normal' | 'bloodbath';
+  /** 'deep': a node of the Ashen Deep, behind the Ember Cart */
+  mode?: 'normal' | 'bloodbath' | 'deep';
+  /** the Ashen Deep: the node, and what the expedition carries into it */
+  deep?: DeepRun;
+  /** the build carried on from the expedition's last node */
+  carry?: Carry;
   /** horde size multiplier on every wave target (1 = 5k at minute 6, 2 = 10k, 3 = 15k) */
   horde?: number;
   /** enemy health / damage, gold and score multipliers (bloodbath mode is its own difficulty) */
   difficulty?: Difficulty;
+}
+
+/** a hero's build, carried from one Deep node to the next */
+export interface Carry {
+  weapons: { id: string; level: number; prestige: number }[];
+  passives: [string, number][];
+  level: number;
+  xp: number;
+  xpNext: number;
+  hp: number;
+  gold: number;
+  bankedSoFar: number;
+  kills: number;
+  dmg: number[];
+  revivesUsed: number;
 }
 
 class DamageStats {
@@ -85,6 +109,8 @@ export class GameScene extends Phaser.Scene {
   player!: Player;
   arsenal!: Arsenal;
   director!: Director;
+  /** the Ashen Deep's cart, darkness and vein (null outside the Deep) */
+  deep: Deep | null = null;
   bosses: Boss[] = [];
   stats = new DamageStats();
   /** simulation time (seconds, stops while paused) */
@@ -145,6 +171,7 @@ export class GameScene extends Phaser.Scene {
     // the player these sheets are for: a restart before a load finishes makes a new one
     const pl = this.player;
     const want = sheetFor(pl.char.id);
+    pl.setLamp(lampFor(pl.char.id));
     if (want !== this.player.sheet)
       loadSheet(this, want, () => {
         if (this.player === pl && sheetFor(pl.char.id) === want) {
@@ -251,6 +278,7 @@ export class GameScene extends Phaser.Scene {
     // a run only counts toward achievements from create() on, and never in the attract mode
     ach.runStop();
     this.bosses = [];
+    this.deep = null;
     this.stats = new DamageStats();
     this.bloodMoon = false;
     this.hordeSpeed = 1;
@@ -282,7 +310,16 @@ export class GameScene extends Phaser.Scene {
     const char = CHARACTERS.find((c) => c.id === this.cfg.charId) ?? CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
     const spawnX = 256;
     const spawnY = 256;
-    this.world = new World(this, 0xa5f01 + Math.floor(Math.random() * 1e6), spawnX, spawnY);
+    const seed = 0xa5f01 + Math.floor(Math.random() * 1e6);
+    const deepMode = !this.attract && this.cfg.mode === 'deep';
+    if (deepMode && !this.cfg.deep) {
+      // (a bare 'deep' start, from the console: depth 1, a fresh expedition)
+      const st = deepStats(useDeep.getState().ups);
+      this.cfg.deep = { x: 0, y: 1, omen: null, loot: { titanite: 0, omens: {} }, torches: st.torches, powder: st.powder, nodes: 0 };
+    }
+    const node = deepMode ? nodeAt(this.cfg.deep!.x, this.cfg.deep!.y) : null;
+    const tunnel = node ? new Tunnel(node.seed, spawnX, spawnY, node.biome, node.city) : null;
+    this.world = new World(this, seed, spawnX, spawnY, tunnel);
     this.field = new FlowField(this.world);
     this.fx = new Fx(this);
     this.dmgNums = new DamageNumbers(this);
@@ -315,8 +352,10 @@ export class GameScene extends Phaser.Scene {
       this.player.applyStats({ ...this.player.stats, cooldown: 1.6 });
       sfx.playMusic('crypt');
     } else {
-      this.director = new Director(this, bloodbath ? 360 : 0);
-      this.arsenal.addWeapon(char.start);
+      if (tunnel) this.deep = new Deep(this, tunnel, this.cfg.deep!);
+      this.director = new Director(this, bloodbath ? 360 : this.deep ? Deep.startTime(this.deep.depth) : 0);
+      if (this.cfg.carry) this.restoreCarry(this.cfg.carry);
+      else this.arsenal.addWeapon(char.start);
       if (bloodbath) {
         // start in the thick of it: a fully kitted survivor at minute six, 5000 dead on the way
         this.arsenal.weapons[0].level = 6;
@@ -331,14 +370,21 @@ export class GameScene extends Phaser.Scene {
         this.player.xpNext = xpFor(25);
       }
       sfx.playMusic('hollow');
-      this.banner(bloodbath ? 'Bloodbath – 5000 dead await' : 'Survive until the Ashen King falls');
-      // from here the hero's skill tree is at stake (a closed tab counts as a death too)
-      useMeta.getState().beginRun(char.id);
+      if (this.deep) {
+        sfx.playMusic('crypt');
+        const d = this.deep;
+        this.banner(`${d.node.city ? 'A ruined city in ' : ''}${d.biome.name} – depth ${d.depth}`);
+      } else {
+        this.banner(bloodbath ? 'Bloodbath – 5000 dead await' : 'Survive until the Ashen King falls');
+        // from here the hero's skill tree is at stake (a closed tab counts as a death too)
+        useMeta.getState().beginRun(char.id);
+      }
       ach.runStart();
     }
     useGame.getState().set({
       screen: this.attract ? 'title' : 'playing',
       boss: null,
+      deep: null,
       result: null,
       endless: false,
       hero: this.attract ? null : char.id,
@@ -351,18 +397,31 @@ export class GameScene extends Phaser.Scene {
     kb?.on('keydown-ESC', () => this.togglePause());
     kb?.on('keydown-P', () => this.togglePause());
     kb?.on('keydown-F', () => this.toggleFlow());
+    kb?.on('keydown-Q', () => this.deepAct('torch'));
+    kb?.on('keydown-E', () => this.deepAct('powder'));
     const onPick = (i: number) => this.pick(i);
     const onResume = () => this.setScreen('playing');
     const onPause = () => this.togglePause(true);
     const onQuit = () => {
       // giving up mid-run is a death; from the results screen everything is already settled
       if (!this.over && !this.attract) this.forfeit();
+      // from the Deep, back to its map
+      if (this.deep) useGame.getState().set({ titleView: 'deep' });
       this.scene.restart({});
     };
     const onRetry = () => this.scene.restart({ ...this.cfg });
     const onContinue = () => this.continueRun();
-    const onStart = (charId: string, mode: RunConfig['mode'], horde?: number, difficulty?: Difficulty) => this.scene.restart({ charId, mode, horde, difficulty });
+    const onStart = (charId: string, mode: RunConfig['mode'], horde?: number, difficulty?: Difficulty, depth?: number) => this.scene.restart({ charId, mode, horde, difficulty, depth });
     const onFlow = () => this.toggleFlow();
+    const onTorch = () => this.deepAct('torch');
+    const onPowder = () => this.deepAct('powder');
+    const onDeepStart = (charId: string, difficulty: Difficulty, x: number, y: number) => {
+      const st = deepStats(useDeep.getState().ups);
+      const omen = useDeep.getState().useArmed();
+      this.scene.restart({ charId, mode: 'deep', horde: 1, difficulty, deep: { x, y, omen, loot: { titanite: 0, omens: {} }, torches: st.torches, powder: st.powder, nodes: 0 } });
+    };
+    const onDeepNext = (x: number, y: number) => this.deepNext(x, y);
+    const onDeepReturn = () => this.deepReturn();
     // debug / testing: open an event on demand
     const onIncursion = (kind: IncursionKind) => !this.attract && this.incursions.start(kind);
     bus.on('pick', onPick);
@@ -373,6 +432,11 @@ export class GameScene extends Phaser.Scene {
     bus.on('continue', onContinue);
     bus.on('start', onStart);
     bus.on('flow', onFlow);
+    bus.on('torch', onTorch);
+    bus.on('powder', onPowder);
+    bus.on('deepStart', onDeepStart);
+    bus.on('deepNext', onDeepNext);
+    bus.on('deepReturn', onDeepReturn);
     bus.on('incursion', onIncursion);
     const onCheat = (action: CheatAction, arg?: string) => this.cheat(action, arg);
     bus.on('cheat', onCheat);
@@ -394,6 +458,11 @@ export class GameScene extends Phaser.Scene {
       bus.off('continue', onContinue);
       bus.off('start', onStart);
       bus.off('flow', onFlow);
+      bus.off('torch', onTorch);
+      bus.off('powder', onPowder);
+      bus.off('deepStart', onDeepStart);
+      bus.off('deepNext', onDeepNext);
+      bus.off('deepReturn', onDeepReturn);
       bus.off('incursion', onIncursion);
       bus.off('cheat', onCheat);
       unsubCheats();
@@ -401,6 +470,7 @@ export class GameScene extends Phaser.Scene {
       ach.runStop();
       this.arsenal.destroy();
       for (const b of this.bosses) b.destroy();
+      this.deep?.destroy();
       this.world.destroy();
     });
   }
@@ -622,6 +692,7 @@ export class GameScene extends Phaser.Scene {
     const x = h.x[i];
     const y = h.y[i];
     this.kills++;
+    this.deep?.onKill(i);
     this.corpses.push({ x, y, type: h.type[i], t: this.clock, used: false });
     if (this.corpses.length > MAX_CORPSES) this.corpses.splice(0, this.corpses.length - MAX_CORPSES);
     for (const hook of this.killHooks) hook(i, x, y);
@@ -664,7 +735,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   spawnBoss(def: BossDef, x: number, y: number) {
-    const hpMul = (this.cfg.mode === 'bloodbath' ? 1.3 : 1) * this.diff.hp;
+    const hpMul = (this.cfg.mode === 'bloodbath' ? 1.3 : 1) * this.diff.hp * (this.deep?.hpMul ?? 1);
     const b = def.kind === 'eye' ? new WatcherBoss(this, def, x, y, hpMul) : new Boss(this, def, x, y, hpMul);
     this.bosses.push(b);
     this.banner(def.name);
@@ -680,7 +751,7 @@ export class GameScene extends Phaser.Scene {
       useGame.getState().set({ boss: null });
       sfx.playMusic('hollow');
     }
-    if (b.def.final && !this.player.dead && !this.endless) {
+    if (b.def.final && !this.player.dead && !this.endless && !this.deep) {
       this.won = true;
       sfx.victory();
       this.banner('The Ashen King is ash');
@@ -729,13 +800,14 @@ export class GameScene extends Phaser.Scene {
     if (this.attract) return { gold: 0, ranks: 0 };
     const gold = this.unbanked;
     this.bankedSoFar = this.arsenal.gold;
-    const ranks = useMeta.getState().lose(this.player.char.id);
+    // the Deep only takes what you carried: the skill tree was never at stake there
+    const ranks = this.deep ? 0 : useMeta.getState().lose(this.player.char.id);
     return { gold, ranks };
   }
 
   /** enemy damage multiplier (the endless night doubles it) */
   get enemyDmgMul() {
-    return (this.endless ? 2 : 1) * this.diff.dmg;
+    return (this.endless ? 2 : 1) * this.diff.dmg * (this.deep?.dmgMul ?? 1);
   }
 
   /** the run's difficulty (bloodbath mode counts as the Bloodbath difficulty) */
@@ -765,14 +837,89 @@ export class GameScene extends Phaser.Scene {
     this.fx.shake(0.5);
   }
 
+  /** a short note under the clock */
+  toast(text: string) {
+    useGame.getState().set({ toast: { text, id: performance.now() } });
+  }
+
+  /** Q / E and the HUD's buttons: throw a torch or a powder keg in the Deep */
+  private deepAct(what: 'torch' | 'powder') {
+    if (!this.deep || this.over || useGame.getState().screen !== 'playing') return;
+    if (what === 'torch') this.deep.throwTorch();
+    else this.deep.throwPowder();
+  }
+
+  /** the build as it stands, to carry into the next Deep node */
+  private snapshot(): Carry {
+    const p = this.player;
+    return {
+      weapons: this.arsenal.weapons.map((w) => ({ id: w.def.id, level: w.level, prestige: w.prestige })),
+      passives: [...this.arsenal.passives],
+      level: p.level,
+      xp: p.xp,
+      xpNext: p.xpNext,
+      hp: p.hp,
+      gold: this.arsenal.gold,
+      bankedSoFar: this.bankedSoFar,
+      kills: this.kills,
+      dmg: [...this.stats.dmg],
+      revivesUsed: p.revivesUsed,
+    };
+  }
+
+  private restoreCarry(c: Carry) {
+    for (const w of c.weapons) {
+      const nw = this.arsenal.addWeapon(w.id);
+      nw.level = w.level;
+      nw.prestige = w.prestige;
+    }
+    for (const [id, lv] of c.passives) this.arsenal.passives.set(id, lv);
+    this.arsenal.recalc();
+    const p = this.player;
+    p.level = c.level;
+    p.xp = c.xp;
+    p.xpNext = c.xpNext;
+    p.hp = Math.min(p.stats.maxHp, Math.max(1, c.hp));
+    p.revivesUsed = c.revivesUsed;
+    this.arsenal.gold = c.gold;
+    this.bankedSoFar = c.bankedSoFar;
+    this.kills = c.kills;
+    c.dmg.forEach((d, i) => (this.stats.dmg[i] = d));
+  }
+
+  /** Go deeper: pay the ride and carry the build into the next node */
+  private deepNext(x: number, y: number) {
+    const d = this.deep;
+    const st = useGame.getState();
+    if (!d || !this.over || !st.result?.victory) return;
+    const n = nodeAt(x, y);
+    const ok = (Math.abs(x - d.node.x) === 1 && y === d.node.y) || (x === d.node.x && y === d.node.y + 1);
+    if (!ok || !useDeep.getState().spendFuel(travelCost(n, y > d.node.y))) return;
+    const run: DeepRun = { ...d.run, x, y, torches: d.torches, powder: d.powder, loot: { titanite: d.run.loot.titanite, omens: { ...d.run.loot.omens } } };
+    this.scene.restart({ ...this.cfg, deep: run, carry: this.snapshot() });
+  }
+
+  /** Return to the surface: the expedition's gold, Titanite and Omens are banked */
+  private deepReturn() {
+    const d = this.deep;
+    const st = useGame.getState();
+    if (!d || !this.over || !st.result?.victory) return;
+    this.bankGold();
+    useDeep.getState().bankLoot(d.run.loot);
+    ach.deepHome(d.run.nodes);
+    st.set({ titleView: 'deep' });
+    this.scene.restart({});
+  }
+
   /** the run stops: the King fell ('win'), an endless checkpoint ('checkpoint') or you did ('death') */
-  private finish(kind: 'win' | 'checkpoint' | 'death') {
+  finish(kind: 'win' | 'checkpoint' | 'death') {
     if (this.over) return;
     this.over = true;
     const victory = kind !== 'death';
     const lost = victory ? { gold: 0, ranks: 0 } : this.forfeit();
     if (!victory && !this.attract) ach.died(this.player.char.id);
-    const earned = victory ? this.bankGold() : 0;
+    // the Deep banks nothing at a node: only the way home does
+    const earned = victory && !this.deep ? this.bankGold() : 0;
     const damage: DamageRow[] = this.arsenal.weapons.map((w) => ({ id: w.def.id, name: w.def.name, icon: w.def.icon, dmg: this.stats.dmg[w.src], level: w.level, prestige: w.prestige }));
     if (this.stats.dmg[SRC_BLAST] > 0) damage.push({ id: 'blast', name: 'Ember Shard', icon: 'flask_shard', dmg: this.stats.dmg[SRC_BLAST], level: 0 });
     damage.sort((a, b) => b.dmg - a.dmg);
@@ -790,7 +937,7 @@ export class GameScene extends Phaser.Scene {
         charId: this.player.char.id,
         damage,
         remaining: this.remainingAtEnd >= 0 ? this.remainingAtEnd : this.remainingNow(),
-        canContinue: victory,
+        canContinue: victory && !this.deep,
         checkpoint: kind === 'checkpoint',
         goldLost: lost.gold,
         blessingsLost: lost.ranks,
@@ -798,7 +945,11 @@ export class GameScene extends Phaser.Scene {
         difficulty,
         horde: this.hordeMul,
         bestSkill: best?.id ?? null,
-        score: scoreOf({ kills: this.kills, time, kingSlain: victory || this.endless, difficulty }),
+        score: this.deep
+          ? scoreOf({ kills: this.kills, time, kingSlain: false, difficulty }) + (victory ? 2500 * this.deep.depth : 0)
+          : scoreOf({ kills: this.kills, time, kingSlain: victory || this.endless, difficulty }),
+        deep: this.deep?.depth,
+        deepRun: this.deep ? { x: this.deep.node.x, y: this.deep.node.y, titanite: this.deep.run.loot.titanite, omens: { ...this.deep.run.loot.omens }, nodes: this.deep.run.nodes, gold: Math.floor(this.unbanked) } : undefined,
         cheated: this.cheated,
         runId: this.runId,
       },
@@ -825,6 +976,7 @@ export class GameScene extends Phaser.Scene {
       this.player.update(dt);
       this.field.update(dt, this.player.x, this.player.y);
       if (!this.player.dead && !(useCheats.getState().noSpawns && !this.attract)) this.director.update(dt);
+      this.deep?.update(dt);
       this.incursions.update(dt);
       if (this.blessT > 0) {
         this.blessT -= dt;
@@ -851,6 +1003,7 @@ export class GameScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     this.world.update(dtReal, cam.worldView);
+    this.deep?.render();
 
     if (st.showFlow) {
       this.flowT -= dtReal;
@@ -865,7 +1018,7 @@ export class GameScene extends Phaser.Scene {
     if (this.hudT <= 0 && !this.attract) {
       this.hudT = 0.1;
       const p = this.player;
-      this.watchBiome(p.x, p.y);
+      if (!this.deep) this.watchBiome(p.x, p.y);
       const boss = this.bosses.find((b) => !b.dead);
       st.set({
         hud: {
@@ -883,6 +1036,7 @@ export class GameScene extends Phaser.Scene {
           fieldMs: this.field.buildMs,
         },
         boss: boss ? { name: boss.def.name, hp: Math.max(0, boss.hp), max: boss.maxHp } : null,
+        deep: this.deep ? this.deep.hud() : null,
       });
       ach.tick({
         kills: this.kills,

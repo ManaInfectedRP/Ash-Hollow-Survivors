@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { CELL, CHUNK, CHUNK_PX, DEPTH } from '../constants';
 import { hash2, mulberry32 } from '../rng';
-import { BiomeMap, BIOMES, TILE } from './Biomes';
+import { B, BiomeMap, BIOMES, TILE } from './Biomes';
+import type { Tunnel } from '../deep/Tunnel';
+import { mineBiome } from '../deep/defs';
 import { EDGES, FILL, FILLS, RIMS, SHADE } from '../gfx/biomeArt';
 
 /**
@@ -304,6 +306,8 @@ export class World {
     private seed: number,
     private spawnX: number,
     private spawnY: number,
+    /** the Ashen Deep: the world is solid rock except this tunnel */
+    readonly tunnel: Tunnel | null = null,
   ) {
     this.map = new BiomeMap(seed, spawnX, spawnY);
   }
@@ -373,6 +377,10 @@ export class World {
     const R = (n: number) => Math.floor(rnd() * n);
 
     const verts = new Uint8Array(VN * VN);
+    if (this.tunnel) {
+      verts.fill(B[mineBiome(this.tunnel.biome).ground]);
+      return this.generateTunnel(cx, cy, verts, rnd);
+    }
     for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) verts[j * VN + i] = this.map.atVertex(cx * TN + i, cy * TN + j);
     const cellsPerTile = TILE / CELL;
     const biomeOf = (lx: number, ly: number) => {
@@ -413,6 +421,276 @@ export class World {
       DECOR[biomeOf(lx, ly)](g, lx, ly, t);
     }
     return { cx, cy, blocked, props, verts, objs: null, glows: [], ground: null, queued: false };
+  }
+
+  /**
+   * A chunk of the Ashen Deep: rock wherever the tunnel isn't, boulders along its walls, the biome's
+   * decor on its floor, and glowing cracks where a powder keg would open the way to a hidden cache.
+   */
+  private generateTunnel(cx: number, cy: number, verts: Uint8Array, rnd: () => number): Chunk {
+    const t = this.tunnel!;
+    const mb = mineBiome(t.biome);
+    const blocked = new Uint8Array(CHUNK * CHUNK);
+    const props: PropSpec[] = [];
+    const ox = cx * CHUNK;
+    const oy = cy * CHUNK;
+    for (let ly = 0; ly < CHUNK; ly++) for (let lx = 0; lx < CHUNK; lx++) blocked[ly * CHUNK + lx] = t.isOpen(ox + lx, oy + ly) ? 0 : 1;
+    for (let ly = 0; ly < CHUNK; ly++)
+      for (let lx = 0; lx < CHUNK; lx++) {
+        const gx = ox + lx;
+        const gy = oy + ly;
+        if (t.isCrack(gx, gy)) {
+          props.push({ tex: 'deep-crack', gx, gy, scale: 1, solid: true, glow: 0xff7a30 });
+          continue;
+        }
+        if (blocked[ly * CHUNK + lx]) {
+          // now and then a boulder fallen against the cliff face
+          if (lx < CHUNK - 1 && ly < CHUNK - 1 && rnd() < 0.08 && t.isOpen(gx, gy + 2) && !t.isOpen(gx + 1, gy) && !t.isOpen(gx, gy + 1) && !t.isOpen(gx + 1, gy + 1))
+            props.push({ tex: mb.boulders[Math.floor(rnd() * mb.boulders.length)], gx, gy, scale: 2, solid: true, tint: 0x9a90a0 });
+          continue;
+        }
+        let r = rnd();
+        for (const [tex, p, glow, tint] of mb.decor) {
+          if (r < p) {
+            props.push({ tex, gx, gy, scale: 1, solid: false, glow, tint });
+            break;
+          }
+          r -= p;
+        }
+      }
+    return { cx, cy, blocked, props, verts, objs: null, glows: [], ground: null, queued: false };
+  }
+
+  /** forget the chunks around these cells (cracked rock blown open): they regenerate from the tunnel */
+  invalidate(cells: [number, number][]) {
+    const done = new Set<number>();
+    for (const [gx, gy] of cells)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const k = key(Math.floor((gx + dx) / CHUNK), Math.floor((gy + dy) / CHUNK));
+          if (done.has(k)) continue;
+          done.add(k);
+          const c = this.chunks.get(k);
+          if (!c) continue;
+          if (c.objs || c.ground) this.hide(c);
+          this.queue = this.queue.filter((q) => q !== c);
+          this.chunks.delete(k);
+        }
+  }
+
+  private static rockTops = new Map<string, Uint32Array>();
+  private static grainT: Uint16Array | null = null;
+  /** 128×128 random grain (2 px per grain), shared by every rock pixel */
+  private static grain() {
+    if (!World.grainT) {
+      World.grainT = new Uint16Array(128 * 128);
+      for (let i = 0; i < World.grainT.length; i++) World.grainT[i] = hash2(i & 127, i >> 7, 5) & 0xffff;
+    }
+    return World.grainT;
+  }
+  private static wobbleT: { nx: Float32Array; ny: Float32Array; nxy: Float32Array } | null = null;
+  /** the rock outline's wobble: three waves that each repeat every 1024 px (no seam) */
+  private static wobble() {
+    if (!World.wobbleT) {
+      const mk = (a: number, k1: number, k2: number, ph: number) => {
+        const f = new Float32Array(1024);
+        for (let i = 0; i < 1024; i++) f[i] = a * Math.sin((i * k1 * Math.PI * 2) / 1024 + ph) + a * 0.5 * Math.sin((i * k2 * Math.PI * 2) / 1024 + ph * 2);
+        return f;
+      };
+      World.wobbleT = { nx: mk(0.09, 31, 83, 0.4), ny: mk(0.09, 37, 71, 1.9), nxy: mk(0.07, 21, 59, 3.1) };
+    }
+    return World.wobbleT;
+  }
+
+  // scratch buffers for bakeRock: the chunk plus a margin, one byte per pixel
+  private static RM = 16;
+  private static RW = CHUNK_PX + 2 * World.RM;
+  private rOpen = new Uint8Array(World.RW * World.RW);
+  private rBelow = new Uint8Array(World.RW * World.RW);
+  private rAbove = new Uint8Array(World.RW * World.RW);
+  private rSide = new Uint8Array(World.RW * World.RW);
+  private rRockAbove = new Uint8Array(World.RW * World.RW);
+  private rRockSide = new Uint8Array(World.RW * World.RW);
+
+  /**
+   * The tunnel's rock, drawn over the baked floor pixel by pixel. Its outline is the open cells
+   * smoothed (interpolated between cell centres) and frayed with noise, so walls run in organic
+   * curves instead of 16 px steps:
+   * - the rock's top: near-black stone, grained and veined;
+   * - where the floor lies below (the wall facing down at you): a cliff face of layered stone with a
+   *   lit lip along its top, its foot in shadow and a shadow cast onto the floor;
+   * - where the floor lies beside or above: a pale lip that frays into the ground, so the side walls
+   *   and the bottom wall share one edge, turned to face the floor.
+   */
+  private bakeRock(c: Chunk) {
+    const out = this.pix32;
+    const W = CHUNK_PX;
+    const t = this.tunnel!;
+    const [mr, mg, mbb] = mineBiome(t.biome).rock;
+    const RM = World.RM;
+    const RW = World.RW;
+    const x0 = c.cx * CHUNK_PX - RM;
+    const y0 = c.cy * CHUNK_PX - RM;
+    const O = this.rOpen;
+
+    // ---- the smoothed open mask: bilinear between cell centres, plus a wobble. A block between four
+    // cell centres that agree can't be flipped by the wobble (|wobble| < 0.5) and is filled at once.
+    const { nx, ny, nxy } = World.wobble();
+    const H = CELL / 2;
+    const bx0 = Math.floor((x0 - H) / CELL);
+    const by0 = Math.floor((y0 - H) / CELL);
+    const bx1 = Math.floor((x0 + RW - 1 - H) / CELL);
+    const by1 = Math.floor((y0 + RW - 1 - H) / CELL);
+    for (let bj = by0; bj <= by1; bj++)
+      for (let bi = bx0; bi <= bx1; bi++) {
+        const c00 = t.isOpen(bi, bj) ? 1 : 0;
+        const c10 = t.isOpen(bi + 1, bj) ? 1 : 0;
+        const c01 = t.isOpen(bi, bj + 1) ? 1 : 0;
+        const c11 = t.isOpen(bi + 1, bj + 1) ? 1 : 0;
+        // the block's pixels, clipped to the buffer
+        const wxa = bi * CELL + H;
+        const wya = bj * CELL + H;
+        const xa = Math.max(0, wxa - x0);
+        const ya = Math.max(0, wya - y0);
+        const xb = Math.min(RW, wxa + CELL - x0);
+        const yb = Math.min(RW, wya + CELL - y0);
+        const sum = c00 + c10 + c01 + c11;
+        if (sum === 0 || sum === 4) {
+          for (let y = ya; y < yb; y++) O.fill(sum ? 1 : 0, y * RW + xa, y * RW + xb);
+          continue;
+        }
+        for (let y = ya; y < yb; y++) {
+          const wy = y0 + y;
+          const ty = (wy - wya) / CELL;
+          const l = c00 + (c01 - c00) * ty;
+          const r = c10 + (c11 - c10) * ty;
+          const nyv = ny[wy & 1023];
+          for (let x = xa; x < xb; x++) {
+            const wx = x0 + x;
+            const v = l + (r - l) * ((wx - wxa) / CELL) + nx[wx & 1023] + nyv + nxy[(wx + wy) & 1023];
+            O[y * RW + x] = v >= 0.5 ? 1 : 0;
+          }
+        }
+      }
+
+    // ---- distances (capped at 255): to the floor below / above / beside, to the rock above / beside
+    const B = this.rBelow;
+    const A = this.rAbove;
+    const S = this.rSide;
+    const RA = this.rRockAbove;
+    const RS = this.rRockSide;
+    for (let x = 0; x < RW; x++) {
+      let d = 255;
+      for (let y = RW - 1; y >= 0; y--) {
+        const i = y * RW + x;
+        d = O[i] ? 0 : Math.min(255, d + 1);
+        B[i] = d;
+      }
+      d = 255;
+      let r = 255;
+      for (let y = 0; y < RW; y++) {
+        const i = y * RW + x;
+        d = O[i] ? 0 : Math.min(255, d + 1);
+        A[i] = d;
+        r = O[i] ? Math.min(255, r + 1) : 0;
+        RA[i] = r;
+      }
+    }
+    for (let y = 0; y < RW; y++) {
+      let d = 255;
+      let r = 255;
+      for (let x = 0; x < RW; x++) {
+        const i = y * RW + x;
+        d = O[i] ? 0 : Math.min(255, d + 1);
+        S[i] = d;
+        r = O[i] ? Math.min(255, r + 1) : 0;
+        RS[i] = r;
+      }
+      d = 255;
+      r = 255;
+      for (let x = RW - 1; x >= 0; x--) {
+        const i = y * RW + x;
+        d = O[i] ? 0 : Math.min(255, d + 1);
+        if (d < S[i]) S[i] = d;
+        r = O[i] ? Math.min(255, r + 1) : 0;
+        if (r < RS[i]) RS[i] = r;
+      }
+    }
+
+    const rgb = (r: number, g: number, b: number) =>
+      (0xff000000 | (Math.max(0, Math.min(255, Math.round(b * mbb))) << 16) | (Math.max(0, Math.min(255, Math.round(g * mg))) << 8) | Math.max(0, Math.min(255, Math.round(r * mr)))) >>> 0;
+    const shade = (p: number, k: number) => {
+      const r = Math.min(255, ((p & 255) * k) >> 8);
+      const g = Math.min(255, (((p >>> 8) & 255) * k) >> 8);
+      const b = Math.min(255, (((p >>> 16) & 255) * k) >> 8);
+      return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+    };
+    const FACE = 14;
+    const rockAt = (wx: number, wy: number, h: number, d: number) => {
+      let v = 20 + (h & 7) + Math.max(0, 10 - d);
+      if (((h >> 3) & 63) === 0) v += 16;
+      if ((wx + wy) % 9 === 0 && (h & 3) === 0) v += 8;
+      return rgb(v, v * 0.94, v * 1.04);
+    };
+    // the rock's top away from any edge repeats every 256 px: drawn once per biome
+    let rockTop = World.rockTops.get(t.biome);
+    if (!rockTop) {
+      rockTop = new Uint32Array(256 * 256);
+      const gr = World.grain();
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) rockTop[(y << 8) | x] = rockAt(x, y, gr[((y >> 1) & 127) * 128 + ((x >> 1) & 127)], 99);
+      World.rockTops.set(t.biome, rockTop);
+    }
+
+    for (let py = 0; py < W; py++) {
+      const y = py + RM;
+      const wy = y0 + y;
+      for (let px = 0; px < W; px++) {
+        const x = px + RM;
+        const i = y * RW + x;
+        const o = py * W + px;
+        const wx = x0 + x;
+        if (O[i]) {
+          // the floor: shadow at the foot of a cliff face, a little shade along the walls
+          // (the floor is lifted a little, so it reads against the dark rock)
+          let k = 330;
+          const ra = RA[i];
+          if (ra <= 6) k = 150 + ra * 30;
+          const rs = RS[i];
+          if (rs <= 3) k = Math.min(k, 230 + rs * 25);
+          out[o] = shade(out[o], k);
+          continue;
+        }
+        const h = World.grain()[((wy >> 1) & 127) * 128 + ((wx >> 1) & 127)];
+        const below = B[i];
+        // ---- the cliff face
+        if (below <= FACE) {
+          const fromBottom = below - 1;
+          const band = (wy + Math.round(1.5 * Math.sin(wx * 0.21))) >> 2;
+          let v = 88 + (band & 1 ? 12 : 0) + (h & 7);
+          if ((band & 3) === 3 && ((h >> 4) & 3) === 0) v -= 24; // a seam between the layers
+          if ((wx + (band & 1) * 3) % 13 === 0 && h & 1) v -= 20; // a crack down the face
+          v -= fromBottom * 1.5; // lit from below by the tunnel, darker toward the top
+          if (fromBottom >= FACE - 2) v = 132 + (h & 7); // the lit lip along its top
+          if (fromBottom === 0) v = 44; // its foot
+          out[o] = rgb(v, v * 0.93, v * 0.86);
+          continue;
+        }
+        // ---- a lip facing the floor beside or above
+        const d = Math.min(A[i], S[i]);
+        if (d <= 2) {
+          const v = 118 + (h & 15);
+          out[o] = rgb(v, v * 0.93, v * 0.86);
+          continue;
+        }
+        if (d <= 4) {
+          const v = 54 + (h & 7);
+          out[o] = rgb(v, v * 0.93, v * 0.88);
+          continue;
+        }
+        // ---- the rock's top
+        out[o] = d >= 10 ? rockTop[((wy & 255) << 8) | (wx & 255)] : rockAt(wx, wy, h, d);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ ground
@@ -474,6 +752,7 @@ export class World {
           }
         }
       }
+    if (this.tunnel) this.bakeRock(c);
     let slot = this.free.pop();
     if (!slot) {
       const k = `gchunk${World.texN++}`;

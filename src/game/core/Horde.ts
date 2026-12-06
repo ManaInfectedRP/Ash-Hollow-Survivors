@@ -442,7 +442,16 @@ export class Horde {
           continue;
         }
       } else if (d2 > farR2 && !(fl & F_GILDED)) {
-        // left far behind: reappear on the opposite side, ahead of the player
+        // left far behind: reappear on the opposite side, ahead of the player (in the Deep: down the tunnel)
+        if (g.deep) {
+          const pt = g.deep.spawnPoint();
+          if (pt) {
+            x[i] = pt[0];
+            y[i] = pt[1];
+            vx[i] = vy[i] = 0;
+          }
+          continue;
+        }
         const d = Math.sqrt(d2);
         const nx = px + (dx / d) * (halfDiag + 50) + (Math.random() - 0.5) * 80;
         const ny = py + (dy / d) * (halfDiag + 50) + (Math.random() - 0.5) * 80;

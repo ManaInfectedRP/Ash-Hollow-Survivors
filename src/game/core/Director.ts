@@ -5,6 +5,11 @@ import type { GameScene } from '../scenes/GameScene';
 import { sfx } from '../systems/Sfx';
 import { F_ELITE, F_STRAIGHT, MAX_ENEMIES } from './Horde';
 import type { IncursionKind } from './Incursions';
+import { DEEP_HORDE } from '../deep/Deep';
+import { DEEP_OPEN } from '../deep/defs';
+
+/** the events that fit in a tunnel */
+const DEEP_EVENTS: RandomEvent[] = ['encircle', 'portal', 'shrine'];
 
 export type RandomEvent = 'encircle' | 'swarm' | Exclude<IncursionKind, 'bearer'>;
 
@@ -17,6 +22,8 @@ export const EVENTS: { id: RandomEvent; w: number; unique?: boolean }[] = [
   { id: 'shrine', w: 0.8, unique: true },
   { id: 'bloodmoon', w: 0.6, unique: true },
   { id: 'gilded', w: 0.6, unique: true },
+  // fuel for the Ashen Deep's cart (only while the Deep is open)
+  { id: 'brimstone', w: DEEP_OPEN ? 0.7 : 0, unique: true },
 ];
 
 /**
@@ -51,6 +58,12 @@ export class Director {
     return Math.min(WAVES.length - 1, Math.floor(this.t / 60));
   }
 
+  /** the toughest kind in the current wave's pool (golden elites, the Deep's vein guardians) */
+  toughest() {
+    const pool = this.pools[this.wave()];
+    return pool.reduce((a, b) => (ENEMIES[b.idx].hp > ENEMIES[a.idx].hp ? b : a)).idx;
+  }
+
   pickType(m = this.wave()) {
     const pool = this.pools[m];
     let r = Math.random() * pool.reduce((a, b) => a + b.w, 0);
@@ -61,6 +74,7 @@ export class Director {
   /** a point just outside the view; biased ahead of the player's heading */
   ringPoint(extra = 0): [number, number] | null {
     const g = this.g;
+    if (g.deep) return g.deep.spawnPoint(extra);
     const p = g.player;
     const v = g.cameras.main.worldView;
     const R = Math.hypot(v.width, v.height) / 2 + 24 + extra;
@@ -84,8 +98,8 @@ export class Director {
     const nw = WAVES[Math.min(WAVES.length - 1, m + 1)];
     const f = (this.t % 60) / 60;
     const overtime = this.t > RUN_SECONDS ? 1 + (this.t - RUN_SECONDS) / 40 : 1;
-    this.target = Math.min(MAX_ENEMIES - 600, (w.target + (nw.target - w.target) * f) * (g.attract ? 0.3 : g.hordeMul * (g.bloodMoon ? 1.3 : 1) * (g.endless ? 2 : 1)));
-    this.hpMul = (w.hp + (nw.hp - w.hp) * f) * overtime * (g.attract ? 1 : g.diff.hp);
+    this.target = Math.min(MAX_ENEMIES - 600, (w.target + (nw.target - w.target) * f) * (g.attract ? 0.3 : g.hordeMul * (g.bloodMoon ? 1.3 : 1) * (g.endless ? 2 : 1) * (g.deep ? DEEP_HORDE : 1)));
+    this.hpMul = (w.hp + (nw.hp - w.hp) * f) * overtime * (g.attract ? 1 : g.diff.hp) * (g.deep?.hpMul ?? 1);
 
     // ---- keep the horde topped up
     const deficit = this.target - h.alive;
@@ -105,7 +119,8 @@ export class Director {
       this.nextEvent = this.t + 40 + Math.random() * 30;
       this.rollEvent();
     }
-    if (this.t >= this.nextElite) {
+    // (no stray elites while the Deep's vein guardians are up: they would count as guardians)
+    if (this.t >= this.nextElite && !(g.deep && g.deep.phase !== 'ride')) {
       this.nextElite += 55;
       const pt = this.ringPoint();
       if (pt) {
@@ -115,7 +130,8 @@ export class Director {
         h.spawn(big, pt[0], pt[1], this.hpMul, F_ELITE);
       }
     }
-    if (this.bossIdx < BOSSES.length && this.t >= BOSSES[this.bossIdx].at) {
+    // the Deep has no schedule: its guardian waits at the vein
+    if (!g.deep && this.bossIdx < BOSSES.length && this.t >= BOSSES[this.bossIdx].at) {
       const def = BOSSES[this.bossIdx++];
       const pt = this.ringPoint(-10) ?? [g.player.x + 200, g.player.y];
       g.spawnBoss(def, pt[0], pt[1]);
@@ -128,7 +144,7 @@ export class Director {
    */
   rollEvent() {
     const g = this.g;
-    const pool = EVENTS.filter((e) => e.id !== this.lastEvent && !(e.unique && g.incursions.has(e.id as IncursionKind)));
+    const pool = EVENTS.filter((e) => e.w > 0 && e.id !== this.lastEvent && !(e.unique && g.incursions.has(e.id as IncursionKind)) && (!g.deep || DEEP_EVENTS.includes(e.id)));
     let r = Math.random() * pool.reduce((a, e) => a + e.w, 0);
     const ev = pool.find((e) => (r -= e.w) <= 0) ?? pool[0];
     this.lastEvent = ev.id;

@@ -11,7 +11,7 @@ export const PROPS = [
   'pillar', 'tombstone', 'tombstone_cracked', 'gargoyle', 'coffin', 'barrel', 'crate',
   'bone', 'skull', 'candle', 'glow_mushroom', 'torch', 'lantern',
 ] as const;
-export const ITEMS = ['bread', 'soul_lost_knight', 'flask_shard'] as const;
+export const ITEMS = ['bread', 'soul_lost_knight', 'flask_shard', 'titanite', 'ember_herb', 'soul_nameless'] as const;
 const PROJ_WEAPONS = ['longsword', 'greataxe', 'dagger', 'bone_scythe', 'silver_bolt', 'arrow', 'bone_spear'];
 
 export class BootScene extends Phaser.Scene {

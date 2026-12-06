@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { ACHIEVEMENTS, ACH_GROUPS, achReward, useAch } from '../game/achievements';
 import { achEmbers } from '../game/cosmetics';
-import { Icon, fmtNum } from './common';
+import { Icon, Pager, fmtNum, useShort } from './common';
 import { Ember } from './Cosmetics';
 
 /** a progress number: times as mm:ss, the rest as plain counts */
@@ -13,12 +13,18 @@ const fmtProgress = (id: string, n: number) => {
   return fmtNum(n);
 };
 
-/** The Achievements page from the main menu. */
+const groupName = new Map(ACH_GROUPS.map((g) => [g.id, g.name]));
+const groupAt = new Map(ACH_GROUPS.map((g, i) => [g.id, i]));
+/** every achievement, its group's in order */
+const ORDERED = [...ACHIEVEMENTS].sort((a, b) => groupAt.get(a.group)! - groupAt.get(b.group)!);
+
+/** The Achievements page from the main menu: a page of them at a time, in their groups' order. */
 export function Achievements({ onClose }: { onClose: () => void }) {
   const unlocked = useAch((s) => s.unlocked);
   const stats = useAch((s) => s.stats);
   const done = ACHIEVEMENTS.filter((a) => unlocked[a.id]).length;
   const earned = ACHIEVEMENTS.reduce((g, a) => g + (unlocked[a.id] ? a.reward : 0), 0);
+  const short = useShort();
 
   return (
     <div className="modal achievements">
@@ -29,51 +35,49 @@ export function Achievements({ onClose }: { onClose: () => void }) {
       <div className="ach-bar" aria-hidden>
         <div style={{ width: `${(done / ACHIEVEMENTS.length) * 100}%` }} />
       </div>
-      <div className="ach-list">
-        {ACH_GROUPS.map((g) => (
-          <section key={g.id}>
-            <h3 className="shop-head">{g.name}</h3>
-            <div className="ach-grid">
-              {ACHIEVEMENTS.filter((a) => a.group === g.id).map((a) => {
-                const at = unlocked[a.id];
-                const prog = !at && a.progress ? a.progress(stats) : null;
-                const skin = achReward(a.id);
-                return (
-                  <div key={a.id} className={`ach ${at ? 'got' : ''}`} title={at ? `Unlocked ${new Date(at).toLocaleDateString()}` : ''}>
-                    <span className="ach-icon">
-                      <Icon id={a.icon} size={32} />
+      <Pager
+        items={ORDERED}
+        className="ach-grid"
+        cols={2}
+        rows={short ? 2 : 4}
+        render={(a) => {
+          const at = unlocked[a.id];
+          const prog = !at && a.progress ? a.progress(stats) : null;
+          const skin = achReward(a.id);
+          return (
+            <div key={a.id} className={`ach ${at ? 'got' : ''}`} title={at ? `Unlocked ${new Date(at).toLocaleDateString()}` : ''}>
+              <span className="ach-icon">
+                <Icon id={a.icon} size={32} />
+              </span>
+              <span className="ach-text">
+                <small className="ach-group">{groupName.get(a.group)}</small>
+                <b>{a.name}</b>
+                <span className="ach-desc">{a.desc}</span>
+                {skin && <span className="ach-skin">★ Skin: {skin.name}</span>}
+                {prog && (
+                  <span className="ach-prog">
+                    <span className="ach-prog-bar">
+                      <i style={{ width: `${Math.min(100, (prog[0] / prog[1]) * 100)}%` }} />
                     </span>
-                    <span className="ach-text">
-                      <b>{a.name}</b>
-                      <span className="ach-desc">{a.desc}</span>
-                      {skin && <span className="ach-skin">★ Skin: {skin.name}</span>}
-                      {prog && (
-                        <span className="ach-prog">
-                          <span className="ach-prog-bar">
-                            <i style={{ width: `${Math.min(100, (prog[0] / prog[1]) * 100)}%` }} />
-                          </span>
-                          {fmtProgress(a.id, Math.min(prog[0], prog[1]))} / {fmtProgress(a.id, prog[1])}
-                        </span>
-                      )}
-                    </span>
-                    <span className="ach-reward">
-                      {at ? (
-                        '✔'
-                      ) : (
-                        <>
-                          <span className="coin" /> {fmtNum(a.reward)}
-                          <br />
-                          <Ember /> {achEmbers(a.reward)}
-                        </>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
+                    {fmtProgress(a.id, Math.min(prog[0], prog[1]))} / {fmtProgress(a.id, prog[1])}
+                  </span>
+                )}
+              </span>
+              <span className="ach-reward">
+                {at ? (
+                  '✔'
+                ) : (
+                  <>
+                    <span className="coin" /> {fmtNum(a.reward)}
+                    <br />
+                    <Ember /> {achEmbers(a.reward)}
+                  </>
+                )}
+              </span>
             </div>
-          </section>
-        ))}
-      </div>
+          );
+        }}
+      />
       <div className="actions">
         <button className="btn primary" onClick={onClose}>
           Back

@@ -7,7 +7,7 @@ import { ACHIEVEMENTS } from '../game/achievements';
 import { useMeta } from '../game/meta';
 import { sfx } from '../game/systems/Sfx';
 import { Portrait } from './Title';
-import { fmtNum } from './common';
+import { Pager, fmtNum, useShort } from './common';
 
 /** the premium currency's mark */
 export const Ember = ({ big = false }: { big?: boolean }) => <span className={`ember ${big ? 'big' : ''}`} aria-label="Embers" />;
@@ -22,7 +22,9 @@ export function EmberBank() {
 }
 
 /** how a cosmetic looks: an outfit on its hero, or a small looping preview of the effect */
-export function CosPreview({ def, heroId, scale = 2 }: { def: CosmeticDef | null; heroId: string; scale?: number }) {
+export function CosPreview({ def, heroId, scale: scale0 = 2 }: { def: CosmeticDef | null; heroId: string; scale?: number }) {
+  // a little smaller on a phone held sideways, so a page of cards fits the height
+  const scale = useShort() ? Math.min(scale0, 1.5) : scale0;
   const hero = CHARACTERS.find((c) => c.id === heroId) ?? CHARACTERS[0];
   if (!def || def.kind === 'outfit') return <Portrait sheet={def ? outfitSheet(def, heroId) : hero.sheet} scale={scale} />;
   const [a, b] = def.colors;
@@ -30,7 +32,17 @@ export function CosPreview({ def, heroId, scale = 2 }: { def: CosmeticDef | null
     // the weapon (or the hero's own, for the plain card) over a glow in its colors
     const key = def.wfx ? weaponSheet(def, heroId) : `weapon-${hero.held}`;
     return (
-      <span className={`cos-fx weapon wfx-${def.wfx ?? 'none'}`} style={{ '--a': a, '--b': b, width: 48 * scale, height: 32 * scale } as React.CSSProperties}>
+      <span
+        className={`cos-fx weapon wfx-${def.wfx ?? 'none'}`}
+        style={
+          {
+            '--a': a,
+            '--b': b,
+            width: 48 * scale,
+            height: 32 * scale,
+          } as React.CSSProperties
+        }
+      >
         <img src={`assets/sprites/wicon-${key}.png`} alt="" draggable={false} />
         {def.wfx && (
           <>
@@ -43,7 +55,17 @@ export function CosPreview({ def, heroId, scale = 2 }: { def: CosmeticDef | null
     );
   }
   return (
-    <span className={`cos-fx ${def.kind} ${def.id.replace(':', '-')}`} style={{ '--a': a, '--b': b, width: 48 * scale, height: 32 * scale } as React.CSSProperties}>
+    <span
+      className={`cos-fx ${def.kind} ${def.id.replace(':', '-')}`}
+      style={
+        {
+          '--a': a,
+          '--b': b,
+          width: 48 * scale,
+          height: 32 * scale,
+        } as React.CSSProperties
+      }
+    >
       <i />
       <i />
       <i />
@@ -88,7 +110,7 @@ const firstOwnedHero = () => {
       return null;
     }
   })();
-  return last && chars.includes(last) ? last : chars[0] ?? CHARACTERS[0].id;
+  return last && chars.includes(last) ? last : (chars[0] ?? CHARACTERS[0].id);
 };
 
 /** the cosmetics for one kind (and hero, for outfits): the holiday's on sale first, past holidays' last */
@@ -119,7 +141,8 @@ function SeasonBanner() {
   const s = seasonById.get(id)!;
   return (
     <p className={`season-banner season-${id}`}>
-      {s.icon} <b>{s.name} is here!</b> Holiday outfits, weapons and effects are on sale this month only ({saleLeft()}). Bought ones are yours for good.
+      {s.icon} <b>{s.name} is here!</b> <span>Holiday outfits, weapons and effects are on sale this month only ({saleLeft()}).</span>{' '}
+      <span className="sb-more">Bought ones are yours for good.</span>
     </p>
   );
 }
@@ -139,10 +162,15 @@ export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
   return (
     <>
       <SeasonBanner />
-      <KindTabs kind={kind} setKind={setKind} />
-      {PER_HERO.includes(kind) && <HeroPick hero={hero} setHero={setHero} />}
-      <div className="cos-grid">
-        {items.map((d) => {
+      <div className="cos-bar">
+        <KindTabs kind={kind} setKind={setKind} />
+        {PER_HERO.includes(kind) && <HeroPick hero={hero} setHero={setHero} />}
+      </div>
+      <Pager
+        items={items}
+        className="cos-grid"
+        reset={`${kind}:${hero}`}
+        render={(d) => {
           const owned = isOwned(d.id);
           const can = !owned && d.price !== undefined && embers >= d.price;
           return (
@@ -171,8 +199,8 @@ export function CosmeticsStore({ onEmbers }: { onEmbers: () => void }) {
               )}
             </div>
           );
-        })}
-      </div>
+        }}
+      />
     </>
   );
 }
@@ -184,9 +212,7 @@ export function EmberPacks() {
   const test = IAP_MODE === 'test';
   return (
     <>
-      <p className="sub">
-        Embers buy outfits and effects. They never buy power: everything in the night is earned in the night. Every achievement pays a few Embers too.
-      </p>
+      <p className="sub">Embers buy outfits and effects. They never buy power: everything in the night is earned in the night. Every achievement pays a few Embers too.</p>
       <div className="pack-grid">
         {PACKS.map((p) => (
           <button
@@ -253,51 +279,79 @@ export function Skins({ onClose, heroId, onStore }: { onClose: () => void; heroI
 
   return (
     <div className="modal shop skins">
-      <h2>Skins</h2>
-      <p className="sub">
+      <header className="page-head">
+        <h2>Skins</h2>
+        <KindTabs kind={kind} setKind={setKind} />
+        <EmberBank />
+      </header>
+      <p className="sub page-sub">
         {ownedCount} / {COSMETICS.length} collected · {heroId ? 'changes show the moment you resume' : 'what you wear shows in every run'}
       </p>
-      <EmberBank />
-      <KindTabs kind={kind} setKind={setKind} />
       {PER_HERO.includes(kind) && !heroId && <HeroPick hero={hero} setHero={setHero} />}
       <p className="cos-blurb">
         {blurb} <b>Wearing: {name(current) ?? (PER_HERO.includes(kind) ? 'their own' : 'the plain one')}</b>
       </p>
-      <div className="cos-grid">
-        <button className={`cos-card owned ${current === null ? 'on' : ''}`} onClick={() => wear(null)}>
-          <CosPreview def={kind === 'outfit' ? null : { id: `${kind}:plain`, kind, name: '', desc: '', colors: kind === 'levelup' ? ['#a07828', '#ffe080'] : ['#5ab8ff', '#ffc060'] }} heroId={hero} />
-          <b className="cos-name">{PER_HERO.includes(kind) ? 'Default' : 'Plain'}</b>
-          <span className="cos-desc">{kind === 'outfit' ? `The ${heroName}'s own look.` : kind === 'weapon' ? `The ${heroName}'s own weapon.` : 'As the game made it.'}</span>
-          <span className="cos-state">{current === null ? '● Equipped' : 'Equip'}</span>
-        </button>
-        {items.map((d) => {
-          const owned = isOwned(d.id);
-          const on = current === d.id;
-          return (
-            <button key={d.id} className={`cos-card ${owned ? 'owned' : 'locked'} ${on ? 'on' : ''} ${d.ach ? 'ach' : ''} ${d.season ? `season season-${d.season}` : ''}`} disabled={!owned} onClick={() => owned && wear(d.id)}>
-              <CosPreview def={d} heroId={hero} />
-              <b className="cos-name">{d.name}</b>
-              {!owned && <SeasonTag def={d} />}
-              <span className="cos-desc">{d.desc}</span>
-              <span className={`cos-state ${owned ? '' : 'locked'}`}>
-                {on ? (
-                  '● Equipped'
-                ) : owned ? (
-                  'Equip'
-                ) : d.ach ? (
-                  `🏆 ${achName(d.ach)}`
-                ) : !onSale(d) ? (
-                  `🔒 Back in ${nextMonthName(d.season!)}`
-                ) : (
-                  <>
-                    🔒 <Ember /> {fmtNum(d.price ?? 0)} in the Store
-                  </>
-                )}
-              </span>
+      <Pager
+        items={[null, ...items]}
+        className="cos-grid"
+        reset={`${kind}:${hero}`}
+        render={(d) =>
+          d === null ? (
+            <button key="plain" className={`cos-card owned ${current === null ? 'on' : ''}`} onClick={() => wear(null)}>
+              <CosPreview
+                def={
+                  kind === 'outfit'
+                    ? null
+                    : {
+                        id: `${kind}:plain`,
+                        kind,
+                        name: '',
+                        desc: '',
+                        colors: kind === 'levelup' ? ['#a07828', '#ffe080'] : ['#5ab8ff', '#ffc060'],
+                      }
+                }
+                heroId={hero}
+              />
+              <b className="cos-name">{PER_HERO.includes(kind) ? 'Default' : 'Plain'}</b>
+              <span className="cos-desc">{kind === 'outfit' ? `The ${heroName}'s own look.` : kind === 'weapon' ? `The ${heroName}'s own weapon.` : 'As the game made it.'}</span>
+              <span className="cos-state">{current === null ? '● Equipped' : 'Equip'}</span>
             </button>
-          );
-        })}
-      </div>
+          ) : (
+            (() => {
+              const owned = isOwned(d.id);
+              const on = current === d.id;
+              return (
+                <button
+                  key={d.id}
+                  className={`cos-card ${owned ? 'owned' : 'locked'} ${on ? 'on' : ''} ${d.ach ? 'ach' : ''} ${d.season ? `season season-${d.season}` : ''}`}
+                  disabled={!owned}
+                  onClick={() => owned && wear(d.id)}
+                >
+                  <CosPreview def={d} heroId={hero} />
+                  <b className="cos-name">{d.name}</b>
+                  {!owned && <SeasonTag def={d} />}
+                  <span className="cos-desc">{d.desc}</span>
+                  <span className={`cos-state ${owned ? '' : 'locked'}`}>
+                    {on ? (
+                      '● Equipped'
+                    ) : owned ? (
+                      'Equip'
+                    ) : d.ach ? (
+                      `🏆 ${achName(d.ach)}`
+                    ) : !onSale(d) ? (
+                      `🔒 Back in ${nextMonthName(d.season!)}`
+                    ) : (
+                      <>
+                        🔒 <Ember /> {fmtNum(d.price ?? 0)} in the Store
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })()
+          )
+        }
+      />
       <div className="actions">
         <button className="btn primary" onClick={onClose}>
           Back

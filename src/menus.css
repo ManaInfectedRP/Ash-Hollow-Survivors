@@ -43,12 +43,28 @@
   font-size: 13px;
   color: #ffb8a8;
 }
+/* a phone held sideways: the menu goes to two columns so it fits under the logo without scrolling */
 html.short .main-menu {
-  gap: 5px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+  width: min(520px, 100%);
+}
+html.short .main-menu > .primary:not(:has(+ .deep-btn)) {
+  grid-column: span 2;
 }
 html.short .menu-btn {
-  padding: 7px 18px;
-  font-size: 15px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+html.short .menu-btn.primary {
+  font-size: 16px;
+}
+html.short .title-card h1 .logo {
+  width: min(100%, 380px);
+}
+html.short .title-card h1 .logo-sub {
+  font-size: 0.4em;
 }
 
 /* ---------------------------------------------------------------- play steps */
@@ -215,6 +231,27 @@ html.short .pick-desc {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* a phone held sideways: the two groups side by side */
+html.short .settings-list {
+  flex-direction: row;
+  align-items: flex-start;
+  width: min(760px, 100%);
+  gap: 12px;
+}
+html.short .set-group {
+  gap: 6px;
+}
+html.short .set-row {
+  padding: 7px 10px;
+  font-size: 13px;
 }
 .settings-list .shop-head {
   margin: 6px 0 0;
@@ -487,6 +524,22 @@ html.narrow .lb-opt {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 6px;
+}
+.ach-group {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.achievements .pager {
+  width: min(760px, 100%);
+}
+.achievements .ach {
+  min-height: 72px;
+}
+html.short .achievements .ach {
+  min-height: 0;
+  padding: 5px 8px;
 }
 .ach,
 .ach-pop {
@@ -788,6 +841,55 @@ button.cos-card:hover:not(:disabled) {
 }
 .season-banner b {
   color: var(--gold);
+}
+.cos-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+/* a phone held sideways: one line of banner, the kind tabs and the hero picker side by side, compact cards */
+html.short .season-banner {
+  padding: 3px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.short .season-banner .sb-more {
+  display: none;
+}
+html.short .cos-bar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+html.short .cos-bar .tabs button,
+html.short .skins .page-head .tabs button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+html.short .cos-heroes {
+  gap: 2px;
+}
+html.short .cos-heroes .portrait {
+  zoom: 0.75;
+}
+html.short .cos-card {
+  padding: 4px 5px;
+  gap: 2px;
+}
+html.short .cos-desc {
+  min-height: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+html.short .cos-blurb {
+  margin: 0;
+  font-size: 11px;
 }
 .season-banner.season-xmas {
   background: repeating-linear-gradient(-45deg, rgba(200, 30, 40, 0.35) 0 10px, rgba(255, 255, 255, 0.08) 10px 20px);
@@ -1224,4 +1326,560 @@ html.narrow .pack-grid {
   margin: 0;
   font-size: 12px;
   color: #d0a070;
+}
+
+/* ---------------------------------------------------------------- the Ashen Deep */
+.modal.deep-page {
+  justify-content: safe center;
+  gap: 14px;
+  --node: 46px;
+}
+.deep-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+/* the map on the left (taking what height is left), the chosen node and the way down on the right */
+.deep-body {
+  display: flex;
+  gap: 16px;
+  width: min(100%, 900px);
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 520px;
+  align-items: stretch;
+  justify-content: center;
+}
+.deep-side {
+  flex: 0 0 320px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.deep-actions {
+  gap: 8px;
+}
+.deep-actions .btn.primary {
+  order: 1;
+}
+.deep-side .deep-actions .btn.primary {
+  order: -1;
+}
+.deep-side .deep-actions .btn {
+  flex: 1 1 0;
+}
+.deep-side .deep-actions .btn.primary {
+  flex-basis: 100%;
+}
+.deep-res {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: #e8d8b8;
+  align-items: center;
+}
+.deep-res span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.deep-map {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: auto;
+  align-self: center;
+  max-height: 100%;
+  padding: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid #3a2c22;
+  -webkit-overflow-scrolling: touch;
+}
+.deep-grid {
+  display: grid;
+  gap: 3px;
+}
+.deep-node {
+  position: relative;
+  width: var(--node);
+  height: var(--node);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #15101a;
+  border: 1px solid #2a2230;
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 0;
+}
+.deep-node.fog {
+  background: #0b090d;
+  border-color: #18141c;
+}
+.deep-node.open {
+  border-width: 2px;
+}
+.deep-node.done {
+  background: #2a2016;
+}
+.deep-node.sel {
+  box-shadow: 0 0 0 2px #ffd08a, 0 0 10px rgba(255, 180, 80, 0.6);
+}
+.deep-node .crown {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  font-size: 10px;
+  color: #ffd070;
+}
+.deep-node .tick {
+  position: absolute;
+  bottom: -2px;
+  right: 1px;
+  font-size: 9px;
+  color: #90e090;
+}
+.deep-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  text-align: center;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #3a2c22;
+  border-radius: 3px;
+}
+.deep-info span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 4px;
+}
+.deep-info b {
+  color: #ffd08a;
+  letter-spacing: 0.05em;
+}
+.deep-omens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.deep-omens .lbl {
+  color: #c8a8ff;
+  margin-right: 4px;
+}
+.deep-omens button {
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  color: inherit;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.deep-omens button.on {
+  border-color: #c8a8ff;
+  color: #e8d8ff;
+}
+.deep-omens button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.deep-ups {
+  display: grid;
+  /* ten upgrades: two full rows of five */
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  width: min(100%, 900px);
+}
+
+.deep-up {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  grid-template-areas: 'ic nm nm' 'ic ds ds' 'ic pr rk';
+  gap: 1px 6px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+  padding: 6px 8px;
+  color: inherit;
+  cursor: pointer;
+  align-items: center;
+}
+.deep-up > :first-child {
+  grid-area: ic;
+}
+.deep-up .nm {
+  grid-area: nm;
+  font-size: 12px;
+  color: #ffd08a;
+}
+.deep-up .ds {
+  grid-area: ds;
+  font-size: 10px;
+  opacity: 0.85;
+}
+.deep-up .rk {
+  grid-area: rk;
+  font-size: 10px;
+}
+.deep-up .pr {
+  grid-area: pr;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.deep-up.can {
+  border-color: #a06a30;
+}
+.deep-up.maxed {
+  opacity: 0.6;
+}
+.deep-up:disabled {
+  cursor: default;
+}
+.deep-loot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  font-size: 13px;
+}
+.deep-loot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.deep-next {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 232px));
+  gap: 10px;
+  justify-content: center;
+  width: 100%;
+}
+/* one way on: direction, the biome in its own colour, what the vein pays, and the ride's cost at the foot */
+.deep-choice {
+  --biome: #8a7a90;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 10px 12px 0;
+  text-align: center;
+  color: var(--text);
+  font: inherit;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--biome) 22%, transparent), var(--panel) 55%);
+  border: 1px solid color-mix(in srgb, var(--biome) 55%, var(--panel-edge));
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s, box-shadow 0.15s, border-color 0.15s;
+}
+.deep-choice:hover:not(:disabled) {
+  border-color: var(--biome);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--biome) 45%, transparent);
+  transform: translateY(-2px);
+}
+.deep-choice.down {
+  border-width: 2px;
+  border-color: var(--biome);
+}
+.dc-dir {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.dc-arrow {
+  font-size: 22px;
+  line-height: 1;
+}
+.dc-biome {
+  align-self: center;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: color-mix(in srgb, var(--biome) 45%, #000);
+  border: 1px solid var(--biome);
+  white-space: nowrap;
+}
+.dc-depth {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dc-depth b {
+  color: #ffd070;
+  font-weight: 600;
+}
+.dc-kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dc-kind small {
+  color: var(--muted);
+}
+.dc-loot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  color: #e8d8b8;
+}
+.dc-loot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dc-guard {
+  font-family: Georgia, serif;
+  font-size: 11px;
+  color: var(--muted);
+}
+.dc-cost {
+  margin: auto -12px 0;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #ffe070;
+  background: rgba(0, 0, 0, 0.4);
+  border-top: 1px solid color-mix(in srgb, var(--biome) 40%, var(--panel-edge));
+}
+.dc-cost.short {
+  color: #ff8a70;
+}
+.deep-left {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+}
+.deep-choice:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html.short .deep-next {
+  gap: 8px;
+}
+html.short .deep-choice {
+  padding: 6px 8px 0;
+  gap: 3px;
+}
+html.short .dc-dir {
+  font-size: 15px;
+}
+html.short .dc-loot {
+  font-size: 12px;
+}
+html.short .dc-kind {
+  padding-top: 3px;
+}
+html.short .dc-guard {
+  display: none;
+}
+html.short .dc-cost {
+  margin: auto -8px 0;
+  padding: 4px;
+  font-size: 12px;
+}
+
+/* the throw buttons, bottom right (the joystick lives bottom left) */
+.deep-acts {
+  position: absolute;
+  right: 14px;
+  bottom: 44px;
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+.deep-act {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: rgba(20, 12, 8, 0.78);
+  border: 2px solid #a06a30;
+  box-shadow: 0 0 10px rgba(255, 150, 60, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 0;
+}
+.deep-act img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.deep-act .n {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  background: rgba(0, 0, 0, 0.8);
+  padding: 0 4px;
+  border-radius: 2px;
+  color: #ffd08a;
+}
+.deep-act .key {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  font-size: 9px;
+  color: #c8b8a0;
+  opacity: 0.8;
+}
+.deep-act:active {
+  transform: scale(0.94);
+}
+.deep-act:disabled {
+  opacity: 0.35;
+  box-shadow: none;
+}
+/* a phone held sideways: title, tabs and resources share one row; everything else fits under it */
+html.short .modal.deep-page {
+  --node: 38px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 8px max(12px, var(--safe-r)) 8px max(12px, var(--safe-l));
+  overflow: hidden;
+}
+html.short .deep-head {
+  flex-direction: row;
+  gap: 14px;
+}
+html.short .deep-head h2 {
+  font-size: 20px;
+}
+html.short .deep-head .tabs button {
+  padding: 4px 10px;
+}
+html.short .deep-body {
+  gap: 10px;
+}
+html.short .deep-side {
+  flex-basis: 260px;
+  gap: 6px;
+}
+html.short .deep-info {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+html.short .deep-actions .btn {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+html.short .deep-ups {
+  gap: 4px;
+}
+html.short .deep-up {
+  padding: 4px 6px;
+}
+html.short .deep-up {
+  grid-template-columns: 28px 1fr auto;
+}
+html.short .deep-up .nm {
+  font-size: 11px;
+}
+html.short .deep-up .ds {
+  font-size: 9px;
+}
+
+/* ---------------------------------------------------------------- pager */
+/* a page of cards at a time (components/common.tsx Pager): arrows either side, dots under */
+.pager {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(900px, 100%);
+}
+.pager-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.pager-row > :not(.pager-arrow) {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  touch-action: pan-y;
+}
+.pager-arrow {
+  flex: none;
+  width: 38px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  padding: 0 0 4px;
+  font-size: 34px;
+  line-height: 1;
+  color: var(--gold);
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.pager-arrow:hover:not(:disabled) {
+  border-color: var(--gold-dim);
+  box-shadow: 0 0 10px rgba(232, 184, 96, 0.25);
+}
+.pager-arrow:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.pager-arrow:disabled {
+  visibility: hidden;
+}
+.pager-dots {
+  display: flex;
+  gap: 6px;
+}
+.pager-dots button {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 184, 96, 0.35);
+  background: rgba(255, 240, 210, 0.28);
+  cursor: pointer;
+}
+.pager-dots button.on {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+html.short .pager {
+  gap: 5px;
+}
+html.short .pager-arrow {
+  width: 34px;
+  height: 56px;
 }

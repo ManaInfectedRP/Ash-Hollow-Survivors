@@ -1,0 +1,626 @@
+import Phaser from 'phaser';
+import { CELL, DEPTH } from '../constants';
+import { BOSSES } from '../data/bosses';
+import { F_ELITE } from '../core/Horde';
+import { useGame } from '../../stores/game';
+import type { GameScene } from '../scenes/GameScene';
+import { sfx } from '../systems/Sfx';
+import { SRC_BLAST } from '../weapons/weapons';
+import { ach } from '../achievements';
+import type { Tunnel } from './Tunnel';
+import { cityBossIndex, deepStats, mineBiome, nodeAt, nodeTitanite, omenDef, type DeepNode, type OmenId } from './defs';
+import { isCleared, useDeep, type DeepLoot } from './deepMeta';
+
+/**
+ * The Ashen Deep: one node of the mine. The Ember Cart rolls along the rail from the start chamber
+ * to the vein, but only while you stay close to it. Its lantern is the only safe light (with the
+ * torches you throw): outside it the Hollow Dark gathers on you, a stack at a time, and every stack
+ * burns a share of your life each second. In the light, every kill feeds you a little life back
+ * (Ember Leech); the dark drinks it instead.
+ *
+ * Side pockets in the dark hold loot; hidden caches lie behind cracked rock that only a powder keg
+ * opens. At the vein its guardians wake – golden elites, or in a ruined city a great soul. Slay them,
+ * take their chests, and the node is cleared and pays out.
+ */
+
+/** cart speed along the rail (px/s) */
+const SPEED = 28;
+/** the cart only rolls while you are this close (px) */
+const LEASH = 140;
+/** radius of the cart's safe light (px) */
+const LIGHT = 150;
+/** a torch's light (px) */
+const TORCH_LIGHT = 95;
+/** Hollow Dark stacks gained per second outside the light, lost per second inside */
+const DARK_GAIN = 3.5;
+const DARK_LOSS = 15;
+const DARK_MAX = 99;
+/** share of max life each stack burns per second */
+const DARK_BURN = 0.005;
+/** Ember Leech: each kill while you stand in the light heals this share of max life... */
+const LEECH = 0.01;
+/** ...up to this share of max life per second */
+const LEECH_CAP = 0.04;
+/** the darkness drawn over the world */
+const DARK_COLOR = 0x07050c;
+const DARK_ALPHA = 0.96;
+/** the tunnel holds this share of a normal wave */
+export const DEEP_HORDE = 0.14;
+
+type Phase = 'ride' | 'guard' | 'loot' | 'exit';
+
+/** one node of an expedition: where it is, and what the expedition carries into it */
+export interface DeepRun {
+  x: number;
+  y: number;
+  /** the Omen armed for the whole expedition */
+  omen: OmenId | null;
+  /** loot gathered so far on this expedition (banked only at the surface) */
+  loot: DeepLoot;
+  torches: number;
+  powder: number;
+  /** nodes cleared so far on this expedition */
+  nodes: number;
+}
+
+interface Torch {
+  x: number;
+  y: number;
+  /** seconds left to burn */
+  life: number;
+  /** flight: from (fx, fy), 0..1 */
+  fx: number;
+  fy: number;
+  fly: number;
+  img: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
+}
+
+interface Keg {
+  x: number;
+  y: number;
+  fx: number;
+  fy: number;
+  fly: number;
+  fuse: number;
+  img: Phaser.GameObjects.Image;
+}
+
+export class Deep {
+  /** distance of the cart along the rail (px) */
+  cartS = 40;
+  /** Hollow Dark stacks on the player */
+  dark = 0;
+  /** the cart is waiting for you */
+  waiting = false;
+  phase: Phase = 'ride';
+  /** you are inside a safe light */
+  lit = true;
+  readonly node: DeepNode;
+  readonly depth: number;
+  /** this node was never cleared before: full rewards */
+  readonly firstTime: boolean;
+  torches: number;
+  powder: number;
+  readonly stats = deepStats(useDeep.getState().ups);
+  /** the rail distance nearest the player (px), tracked every frame */
+  private playerS = 0;
+  private burnAcc = 0;
+  private burnT = 0;
+  private leechAcc = 0;
+  private leechT = 0;
+  private exitT = 0;
+  private waitNagT = 0;
+  private guardLeft = 0;
+  private lights: Torch[] = [];
+  private kegs: Keg[] = [];
+  private cart: Phaser.GameObjects.Image;
+  private lantern: Phaser.GameObjects.Image;
+  private rails: Phaser.GameObjects.Graphics;
+  private rt: Phaser.GameObjects.RenderTexture;
+  private stamp: Phaser.GameObjects.Image;
+  private time = 0;
+
+  constructor(
+    private g: GameScene,
+    readonly tunnel: Tunnel,
+    readonly run: DeepRun,
+  ) {
+    this.node = nodeAt(run.x, run.y);
+    this.depth = run.y;
+    this.firstTime = !isCleared(run.x, run.y);
+    this.torches = run.torches;
+    this.powder = run.powder;
+    Deep.textures(g);
+    this.rails = g.add.graphics().setDepth(DEPTH.DECOR + 2);
+    this.drawRails();
+    const p = tunnel.pointAt(this.cartS);
+    this.cart = g.add.image(p.x, p.y, 'deep-cart').setOrigin(0.5, 0.8).setScale(1.6).setDepth(DEPTH.PLAYER - 1);
+    this.lantern = g.add.image(p.x, p.y, 'glow').setTint(0xffb060).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6).setScale(0.9);
+    const cam = g.cameras.main;
+    this.rt = g.add.renderTexture(0, 0, cam.width, cam.height).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.PLAYER + 4);
+    this.stamp = g.make.image({ key: 'deep-light', add: false });
+    this.placeLoot();
+  }
+
+  get biome() {
+    return mineBiome(this.node.biome);
+  }
+
+  get light() {
+    return LIGHT * this.stats.lightMul;
+  }
+
+  /** enemies are tougher the deeper you go */
+  get hpMul() {
+    return 1 + (this.depth - 1) * 0.12;
+  }
+
+  /** and they (and the dark) bite harder */
+  get dmgMul() {
+    return 1 + (this.depth - 1) * 0.08;
+  }
+
+  /** Director start time: the deeper the node, the later the wave it opens on */
+  static startTime(depth: number) {
+    return Math.min(780, 30 + (depth - 1) * 45);
+  }
+
+  /** loot in the dark: one thing per side pocket, a richer haul in each hidden cache */
+  private placeLoot() {
+    const pk = this.g.pickups;
+    const kinds = ['chest', 'titanite', 'brimstone', 'torch', 'powder', 'bomb'] as const;
+    for (const p of this.tunnel.pockets) {
+      const r = Math.random();
+      const k = r < 0.2 ? 'chest' : r < 0.45 ? 'titanite' : r < 0.62 ? 'brimstone' : r < 0.77 ? 'torch' : r < 0.9 ? 'powder' : 'bomb';
+      pk.drop(k, p.x, p.y);
+    }
+    for (const c of this.tunnel.caches) {
+      pk.drop('chest', c.x, c.y);
+      pk.drop('titanite', c.x - 18, c.y + 10);
+      pk.drop(kinds[2 + Math.floor(Math.random() * 3)], c.x + 18, c.y + 10);
+    }
+  }
+
+  /** the cart's sprite and the light that cuts the darkness, drawn once */
+  private static textures(g: GameScene) {
+    if (!g.textures.exists('deep-cart')) {
+      const rows = [
+        '.......ee.ee........',
+        '.....eEEeeEEe.......',
+        '..oooooooooooooooo..',
+        '..obbbbbbbbbbbbbbo..',
+        '..obBBBBBBBBBBBBbo..',
+        '..oiibbbbbbbbbbiio..',
+        '..obBBBBBBBBBBBBbo..',
+        '..oMMMMMMMMMMMMMMo..',
+        '...oooooooooooooo...',
+        '....oWo......oWo....',
+        '....WwW......WwW....',
+        '....oWo......oWo....',
+      ];
+      const pal: Record<string, string> = { o: '#120c10', b: '#5a3e2c', B: '#734f36', i: '#8a8f99', M: '#3a2a20', W: '#4a4a52', w: '#9aa0aa', e: '#ff8a30', E: '#ffd070' };
+      const tex = g.textures.createCanvas('deep-cart', rows[0].length, rows.length)!;
+      rows.forEach((row, y) =>
+        [...row].forEach((ch, x) => {
+          if (ch === '.') return;
+          tex.context.fillStyle = pal[ch];
+          tex.context.fillRect(x, y, 1, 1);
+        }),
+      );
+      tex.refresh();
+    }
+    if (!g.textures.exists('deep-crack')) {
+      // a slab of rock split by glowing fissures
+      const tex = g.textures.createCanvas('deep-crack', 16, 16)!;
+      const c = tex.context;
+      c.fillStyle = '#3a3238';
+      c.fillRect(0, 0, 16, 16);
+      c.fillStyle = '#4c4248';
+      c.fillRect(0, 0, 16, 2);
+      c.fillStyle = '#ff8a30';
+      for (const [x, y] of [[3, 2], [4, 3], [4, 4], [5, 5], [6, 6], [6, 7], [7, 8], [9, 8], [10, 9], [11, 10], [11, 11], [12, 12], [5, 9], [4, 10], [3, 11], [8, 4], [9, 3], [10, 3]]) c.fillRect(x, y, 1, 1);
+      c.fillStyle = '#ffd070';
+      for (const [x, y] of [[5, 5], [7, 8], [11, 10]]) c.fillRect(x, y, 1, 1);
+      tex.refresh();
+    }
+    if (!g.textures.exists('deep-light')) {
+      const S = 256;
+      const tex = g.textures.createCanvas('deep-light', S, S)!;
+      const c = tex.context;
+      const grd = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.62, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.86, 'rgba(255,255,255,0.35)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = grd;
+      c.fillRect(0, 0, S, S);
+      tex.refresh();
+    }
+  }
+
+  /** two iron rails on wooden sleepers, from the start chamber to the vein */
+  private drawRails() {
+    const t = this.tunnel;
+    const gr = this.rails;
+    for (let s = 0; s <= t.length; s += 12) {
+      const p = t.pointAt(s);
+      gr.lineStyle(3, 0x3a2a1e, 1);
+      gr.lineBetween(p.x - p.ty * 8, p.y + p.tx * 8, p.x + p.ty * 8, p.y - p.tx * 8);
+    }
+    for (const side of [-5, 5]) {
+      gr.lineStyle(1.5, 0x8a8f99, 1);
+      gr.beginPath();
+      for (let s = 0; s <= t.length; s += 16) {
+        const p = t.pointAt(s);
+        const x = p.x - p.ty * side;
+        const y = p.y + p.tx * side;
+        if (s === 0) gr.moveTo(x, y);
+        else gr.lineTo(x, y);
+      }
+      gr.strokePath();
+    }
+  }
+
+  get cartX() {
+    return this.cart.x;
+  }
+
+  get cartY() {
+    return this.cart.y;
+  }
+
+  /** 0..1 of the way to the vein */
+  get progress() {
+    return Math.min(1, this.cartS / this.tunnel.length);
+  }
+
+  /**
+   * A spawn point in the tunnel just out of sight: mostly further down the rail, sometimes back the
+   * way you came. Null if none was found this time.
+   */
+  spawnPoint(extra = 0): [number, number] | null {
+    const g = this.g;
+    const t = this.tunnel;
+    const p = g.player;
+    const v = g.cameras.main.worldView;
+    const R = Math.hypot(v.width, v.height) / 2 + 24 + extra;
+    for (let tries = 0; tries < 6; tries++) {
+      const ahead = Math.random() < 0.65;
+      const s = ahead ? this.playerS + R + Math.random() * 160 : this.playerS - R - Math.random() * 160;
+      let x: number;
+      let y: number;
+      if (s > t.length || s < 0) {
+        const c = s > t.length ? t.end : t.start;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * c.r * 0.8;
+        x = c.x + Math.cos(a) * r;
+        y = c.y + Math.sin(a) * r;
+      } else {
+        const q = t.pointAt(s);
+        const off = (Math.random() * 2 - 1) * (t.halfWidthAt(s) - 14);
+        x = q.x - q.ty * off;
+        y = q.y + q.tx * off;
+      }
+      if (!t.isOpenAt(x, y)) continue;
+      if (Math.hypot(x - p.x, y - p.y) < R * 0.8) continue;
+      return [x, y];
+    }
+    return null;
+  }
+
+  update(dt: number) {
+    const g = this.g;
+    const p = g.player;
+    const t = this.tunnel;
+    this.time += dt;
+    this.playerS = t.nearestS(p.x, p.y, this.playerS);
+
+    // ---- the cart rolls while you are near it
+    const dCart = Math.hypot(p.x - this.cart.x, p.y - this.cart.y);
+    this.waiting = this.phase === 'ride' && dCart > LEASH;
+    if (this.phase === 'ride') {
+      if (!this.waiting) this.cartS = Math.min(t.length, this.cartS + SPEED * this.stats.speedMul * dt);
+      else {
+        this.waitNagT -= dt;
+        if (this.waitNagT <= 0 && dCart > LEASH * 1.6) {
+          this.waitNagT = 25;
+          g.banner('The cart waits for you');
+        }
+      }
+      if (this.cartS >= t.length) this.reachVein();
+    }
+    const c = t.pointAt(this.cartS);
+    const bob = this.waiting || this.phase !== 'ride' ? 0 : Math.sin(this.time * 14) * 0.5;
+    this.cart.setPosition(c.x, c.y + bob).setFlipX(c.tx < 0);
+    const flick = 0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23);
+    this.lantern.setPosition(c.x, c.y - 18).setAlpha(0.55 * flick);
+
+    this.updateTorches(dt);
+    this.updateKegs(dt);
+
+    // ---- the Hollow Dark
+    let lit = dCart < this.light * 0.95;
+    if (!lit) for (const l of this.lights) if (l.fly >= 1 && Math.hypot(p.x - l.x, p.y - l.y) < TORCH_LIGHT * this.stats.lightMul * 0.9) lit = true;
+    this.lit = lit;
+    if (lit) this.dark = Math.max(0, this.dark - DARK_LOSS * dt);
+    else if (!p.dead) this.dark = Math.min(DARK_MAX, this.dark + DARK_GAIN * this.stats.darkMul * dt * (1 + this.depth * 0.02));
+    if (this.dark >= 1 && !p.dead) {
+      this.burnAcc += Math.floor(this.dark) * DARK_BURN * p.stats.maxHp * this.dmgMul * dt;
+      this.burnT -= dt;
+      if (this.burnT <= 0) {
+        this.burnT = 0.5;
+        p.drain(this.burnAcc);
+        this.burnAcc = 0;
+      }
+    } else this.burnAcc = 0;
+
+    // Ember Leech: what the kills fed you, paid out twice a second (capped)
+    this.leechT -= dt;
+    if (this.leechT <= 0) {
+      this.leechT = 0.5;
+      const heal = Math.min(this.leechAcc, LEECH_CAP * p.stats.maxHp * 0.5);
+      this.leechAcc = 0;
+      if (heal > 0 && !p.dead && p.hp < p.stats.maxHp) p.heal(heal, true);
+    }
+    if (!lit && Math.random() < Math.min(0.6, this.dark * 0.02)) g.fx.motes.emitParticleAt(p.x + (Math.random() - 0.5) * 18, p.y - Math.random() * 20, 1);
+
+    // ---- the vein: its guardians, then their chests, then the way on
+    if (this.phase === 'guard' && !g.bosses.length && this.guardLeft <= 0) this.clearVein();
+    if (this.phase === 'loot' && !g.pickups.nearestChest() && useGame.getState().screen === 'playing') {
+      this.phase = 'exit';
+      this.exitT = 2;
+    }
+    if (this.phase === 'exit') {
+      this.exitT -= dt;
+      if (this.exitT <= 0) g.finish('win');
+    }
+  }
+
+  // ------------------------------------------------------------------ torches and powder
+
+  /** where a throw lands: up to `dist` px along your heading, short of any rock */
+  private throwTarget(dist: number) {
+    const p = this.g.player;
+    let x = p.x;
+    let y = p.y;
+    for (let d = 8; d <= dist; d += 8) {
+      const nx = p.x + p.aimX * d;
+      const ny = p.y + p.aimY * d;
+      if (!this.tunnel.isOpenAt(nx, ny)) break;
+      x = nx;
+      y = ny;
+    }
+    return { x, y };
+  }
+
+  /** Q: throw a torch – a safe light of its own for a while */
+  throwTorch() {
+    const g = this.g;
+    if (this.torches <= 0 || g.player.dead) return;
+    this.torches--;
+    const p = g.player;
+    const { x, y } = this.throwTarget(70);
+    const img = g.add.image(p.x, p.y, 'prop:torch').setOrigin(0.5, 1).setDepth(DEPTH.PLAYER + 5);
+    const glow = g.add.image(x, y, 'glow').setTint(0xffa040).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6).setAlpha(0);
+    this.lights.push({ x, y, life: this.stats.torchLife, fx: p.x, fy: p.y - 8, fly: 0, img, glow });
+    sfx.ember();
+  }
+
+  /** E: throw a powder keg – it bursts after a short fuse and blasts cracked rock open */
+  throwPowder() {
+    const g = this.g;
+    if (this.powder <= 0 || g.player.dead) return;
+    this.powder--;
+    const p = g.player;
+    const { x, y } = this.throwTarget(90);
+    const img = g.add.image(p.x, p.y, 'prop:barrel').setScale(0.8).setDepth(DEPTH.PLAYER + 5).setTint(0xb08060);
+    this.kegs.push({ x, y, fx: p.x, fy: p.y - 8, fly: 0, fuse: 1.3, img });
+  }
+
+  private updateTorches(dt: number) {
+    for (let i = this.lights.length - 1; i >= 0; i--) {
+      const l = this.lights[i];
+      if (l.fly < 1) {
+        l.fly = Math.min(1, l.fly + dt / 0.35);
+        const k = l.fly;
+        l.img.setPosition(l.fx + (l.x - l.fx) * k, l.fy + (l.y - l.fy) * k - Math.sin(k * Math.PI) * 18).setAngle(k * 360);
+        if (l.fly >= 1) l.img.setPosition(l.x, l.y).setAngle(0).setDepth(DEPTH.PROPS);
+        continue;
+      }
+      l.life -= dt;
+      const fade = Math.min(1, l.life / 3);
+      const f = 0.85 + 0.15 * Math.sin(this.time * 11 + i);
+      l.glow.setPosition(l.x, l.y - 12).setAlpha(0.55 * f * fade).setScale(1.1);
+      if (Math.random() < 0.3) this.g.fx.embers.emitParticleAt(l.x + (Math.random() - 0.5) * 4, l.y - 14, 1);
+      if (l.life <= 0) {
+        l.img.destroy();
+        l.glow.destroy();
+        this.lights.splice(i, 1);
+      }
+    }
+  }
+
+  private updateKegs(dt: number) {
+    const g = this.g;
+    for (let i = this.kegs.length - 1; i >= 0; i--) {
+      const k = this.kegs[i];
+      if (k.fly < 1) {
+        k.fly = Math.min(1, k.fly + dt / 0.4);
+        const f = k.fly;
+        k.img.setPosition(k.fx + (k.x - k.fx) * f, k.fy + (k.y - k.fy) * f - Math.sin(f * Math.PI) * 22).setAngle(f * 540);
+        if (k.fly >= 1) k.img.setPosition(k.x, k.y).setAngle(0);
+        continue;
+      }
+      k.fuse -= dt;
+      if (Math.random() < 0.7) g.fx.embers.emitParticleAt(k.x + 3, k.y - 8, 1);
+      k.img.setTint(Math.floor(this.time * 10) % 2 ? 0xffd0a0 : 0xb08060);
+      if (k.fuse <= 0) {
+        k.img.destroy();
+        this.kegs.splice(i, 1);
+        this.blast(k.x, k.y);
+      }
+    }
+  }
+
+  private blast(x: number, y: number) {
+    const g = this.g;
+    const r = this.stats.blastR;
+    // strong enough to clear the dead of this depth, and a solid hit on anything bigger
+    const dmg = 120 * g.director.hpMul * this.stats.blastDmg;
+    g.explode(x, y, r, dmg, SRC_BLAST, 'fire', true);
+    g.fx.shake(0.6);
+    const cells = this.tunnel.breakCracks(x, y, r + 12);
+    if (cells.length) {
+      g.world.invalidate(cells);
+      g.field.update(0, g.player.x, g.player.y, true);
+      g.banner('The cracked wall gives way');
+    }
+  }
+
+  // ------------------------------------------------------------------ loot and the vein
+
+  /** a Deep pickup was collected */
+  collect(kind: 'titanite' | 'brimstone' | 'torch' | 'powder' | 'omen') {
+    const g = this.g;
+    const loot = this.run.loot;
+    if (kind === 'titanite') {
+      const n = Math.round((6 + this.depth * 2) * this.stats.titaniteMul);
+      loot.titanite += n;
+      g.toast(`+${n} Titanite`);
+    } else if (kind === 'brimstone') {
+      const got = useDeep.getState().addFuel(20 + this.depth * 3);
+      g.toast(got > 0 ? `+${got} Brimstone` : 'The Brimstone bunker is full');
+    } else if (kind === 'torch') {
+      this.torches = Math.min(this.stats.torches, this.torches + 1);
+      g.toast('+1 torch');
+    } else if (kind === 'powder') {
+      this.powder = Math.min(this.stats.powder, this.powder + 1);
+      g.toast('+1 powder keg');
+    } else {
+      const id = this.biome.omen;
+      loot.omens[id] = (loot.omens[id] ?? 0) + 1;
+      g.toast(`${omenDef(id).name} found`);
+    }
+    sfx.pickup();
+  }
+
+  /** an enemy fell (its slot still holds it): Ember Leech, and the vein's guardians */
+  onKill(i: number) {
+    if (this.lit) this.leechAcc += LEECH * this.g.player.stats.maxHp;
+    if (this.phase === 'guard' && this.g.horde.flags[i] & F_ELITE) this.guardLeft--;
+  }
+
+  private reachVein() {
+    const g = this.g;
+    this.phase = 'guard';
+    const e = this.tunnel.end;
+    let x = e.x + e.r * 0.4;
+    const y = e.y;
+    for (let k = 0; k < 8 && !this.tunnel.isOpenAt(x, y); k++) x -= CELL;
+    if (this.node.city) {
+      const def = BOSSES[cityBossIndex(this.depth)];
+      g.spawnBoss(def, x, y);
+      g.banner(`The city's guardian wakes: ${def.name}`);
+      return;
+    }
+    // golden elites of the toughest kind about
+    const n = 2 + Math.floor(this.depth / 8);
+    const type = g.director.toughest();
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      let ex = x + Math.cos(a) * 40;
+      let ey = y + Math.sin(a) * 40;
+      if (!this.tunnel.isOpenAt(ex, ey)) {
+        ex = x;
+        ey = y;
+      }
+      if (g.horde.spawn(type, ex, ey, g.director.hpMul, F_ELITE) >= 0) this.guardLeft++;
+    }
+    g.banner("The vein's guardians wake");
+    sfx.roar();
+  }
+
+  /** the guardians are down: the node is cleared and pays */
+  private clearVein() {
+    const g = this.g;
+    this.phase = 'loot';
+    const n = this.node;
+    const loot = this.run.loot;
+    const ti = Math.round(nodeTitanite(n, this.firstTime) * this.stats.titaniteMul);
+    loot.titanite += ti;
+    const parts = [`+${ti} Titanite`];
+    if (n.kind === 'gold') {
+      const gold = (60 + 15 * this.depth) * (this.firstTime ? 1 : 0.5);
+      g.arsenal.gold += gold;
+      parts.push(`+${Math.round(gold)} gold`);
+    }
+    if (this.firstTime && (n.kind === 'omen' || n.city)) {
+      const id = this.biome.omen;
+      loot.omens[id] = (loot.omens[id] ?? 0) + 1;
+      parts.push(omenDef(id).name);
+    }
+    this.run.nodes++;
+    useDeep.getState().clearNode(n.x, n.y);
+    ach.deep(this.depth, n.city);
+    g.banner(`The vein is yours: ${parts.join(' · ')}`);
+    sfx.victory();
+  }
+
+  /** the darkness over the world, cut by the cart's lantern, your torches and a faint glow around you */
+  render() {
+    const g = this.g;
+    const cam = g.cameras.main;
+    const rt = this.rt;
+    if (rt.width !== cam.width || rt.height !== cam.height) rt.resize(cam.width, cam.height);
+    const v = cam.worldView;
+    rt.clear();
+    rt.fill(DARK_COLOR, DARK_ALPHA);
+    const tex = 256;
+    const st = this.stamp;
+    st.setScale(((this.light / 0.8) * 2) / tex).setAlpha(1);
+    rt.erase(st, this.cart.x - v.x, this.cart.y - 8 - v.y);
+    for (const l of this.lights) {
+      if (l.fly < 1) continue;
+      const f = Math.min(1, l.life / 3) * (0.92 + 0.08 * Math.sin(this.time * 11));
+      st.setScale(((TORCH_LIGHT * this.stats.lightMul) / 0.8) * 2 / tex).setAlpha(f);
+      rt.erase(st, l.x - v.x, l.y - 10 - v.y);
+    }
+    const p = g.player;
+    if (!p.dead) {
+      st.setScale(110 / tex).setAlpha(0.7);
+      rt.erase(st, p.x - v.x, p.y - 8 - v.y);
+    }
+  }
+
+  /** for the HUD */
+  hud() {
+    return {
+      depth: this.depth,
+      progress: this.progress,
+      dark: Math.floor(this.dark),
+      waiting: this.waiting,
+      phase: this.phase,
+      torches: this.torches,
+      torchMax: this.stats.torches,
+      powder: this.powder,
+      powderMax: this.stats.powder,
+      titanite: this.run.loot.titanite,
+      biome: this.biome.name,
+      city: this.node.city,
+    };
+  }
+
+  destroy() {
+    for (const l of this.lights) {
+      l.img.destroy();
+      l.glow.destroy();
+    }
+    for (const k of this.kegs) k.img.destroy();
+    this.rt.destroy();
+    this.stamp.destroy();
+    this.cart.destroy();
+    this.lantern.destroy();
+    this.rails.destroy();
+  }
+}

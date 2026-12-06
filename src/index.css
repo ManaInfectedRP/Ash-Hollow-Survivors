@@ -101,6 +101,40 @@ button {
   gap: 6px;
 }
 
+/* ---------------------------------------------------------------- page header */
+/* title, tabs and bank: stacked on a big screen, one row on a phone held sideways */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.page-head .bank {
+  margin-top: 0;
+}
+html.short .page-head {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+html.short .page-head h2 {
+  font-size: 20px;
+}
+html.short .page-head .tabs {
+  margin-top: 0;
+}
+html.short .page-head .tabs button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+html.short .page-head .bank {
+  font-size: 18px;
+}
+html.short .page-sub {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- shop */
 
 .shop .bank {
@@ -133,9 +167,52 @@ button {
   padding: 10px 14px;
   border-radius: 3px;
 }
-/* short screens (phones in landscape): the whole tree must fit the height */
+/* short screens (phones in landscape): the tree takes the right side at full height, the hero, gold,
+   the chosen blessing and the buttons stack on the left */
 html.short .tree-wrap {
   width: min(480px, 100%);
+}
+html.short .modal.hero-tree {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'head tree' 'bank tree' 'info tree' 'act tree';
+  align-items: start;
+  justify-items: stretch;
+  gap: 6px 12px;
+  padding: 8px max(12px, var(--safe-r)) 8px max(12px, var(--safe-l));
+}
+html.short .hero-tree .hero-head {
+  grid-area: head;
+}
+html.short .hero-tree .hero-head h2 {
+  font-size: 20px;
+}
+html.short .hero-tree > .bank {
+  grid-area: bank;
+  justify-content: center;
+  font-size: 18px;
+  margin: 0;
+}
+html.short .hero-tree .tree-wrap {
+  display: contents;
+}
+html.short .hero-tree .tree {
+  grid-area: tree;
+  grid-row: 1 / -1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+html.short .hero-tree .tree-info {
+  grid-area: info;
+  width: 100%;
+  margin: 0;
+  max-height: 100%;
+  overflow: auto;
+}
+html.short .hero-tree > .actions {
+  grid-area: act;
 }
 html.short .tree-info {
   padding: 6px 10px;
@@ -191,6 +268,8 @@ html.short .tree-info p {
   display: block;
   width: 100%;
   height: auto;
+  /* never taller than the screen leaves room for: the page must not scroll */
+  max-height: calc(var(--vh, 100vh) - 420px);
   margin: 0 auto;
   user-select: none;
 }
@@ -715,6 +794,19 @@ html.narrow .page-arrow {
   border-color: var(--gold);
   box-shadow: 0 0 14px rgba(232, 184, 96, 0.25);
 }
+/* a phone held sideways: all twelve heroes in two rows, only the portrait, name, spell and price */
+html.short .shop-chars {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+html.short .shop-char {
+  padding: 4px 4px 3px;
+  gap: 1px;
+}
+html.short .shop-char .card-bonus,
+html.short .shop-char .spellbook.small {
+  display: none;
+}
 .shop-char .ranks {
   color: var(--muted);
   font-size: 11px;
@@ -905,6 +997,67 @@ html.narrow .page-arrow {
   border: 1px solid #c0302e;
   padding: 1px 6px;
   text-shadow: none;
+}
+.deep-hud {
+  margin-top: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  text-shadow: none;
+}
+.deep-depth {
+  color: #ffd08a;
+  background: rgba(40, 24, 10, 0.8);
+  border: 1px solid #a06a30;
+  padding: 1px 6px;
+}
+.deep-track {
+  position: relative;
+  width: 110px;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid #5a4030;
+}
+.deep-track .fill {
+  height: 100%;
+  background: linear-gradient(90deg, #a05a20, #ffb060);
+}
+.deep-track .cart {
+  position: absolute;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #ffd070;
+  box-shadow: 0 0 6px #ff9a40;
+}
+.deep-note {
+  color: #ffcf9a;
+  animation: deep-blink 1s steps(2) infinite;
+}
+.deep-dark {
+  color: #c8a8ff;
+  background: rgba(30, 10, 50, 0.8);
+  border: 1px solid #6a3aa0;
+  padding: 1px 6px;
+}
+.deep-dark.deep {
+  color: #ff9ab0;
+  border-color: #c0302e;
+  background: rgba(70, 8, 24, 0.85);
+}
+@keyframes deep-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.btn.deep-btn {
+  border-color: #a06a30;
+  color: #ffd08a;
 }
 .btn.continue {
   display: flex;
@@ -1341,10 +1494,18 @@ html.short .clock {
 }
 html.short .modal {
   gap: 8px;
-  justify-content: flex-start;
+  /* centred when it fits, from the top when it doesn't */
+  justify-content: safe center;
 }
 html.short .modal h2 {
   font-size: 24px;
+}
+html.short .modal.shop {
+  gap: 6px;
+}
+html.short .modal .actions .btn {
+  padding: 6px 18px;
+  font-size: 14px;
 }
 html.short .card {
   padding: 6px 10px;

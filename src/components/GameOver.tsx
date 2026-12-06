@@ -4,18 +4,31 @@ import { useMeta } from '../game/meta';
 import { Icon, Stars, fmtNum, fmtTime } from './common';
 import { SaveScore } from './SaveScore';
 import { TOP10_OPEN } from '../game/leaderboard';
+import { DeepOver } from './Deep';
 
 export function GameOver() {
   const screen = useGame((s) => s.screen);
   const r = useGame((s) => s.result);
   const bank = useMeta((s) => s.gold);
   if (screen !== 'over' || !r) return null;
+  if (r.deepRun) return <DeepOver />;
   const total = r.damage.reduce((a, b) => a + b.dmg, 0) || 1;
   return (
     <div className="modal over">
       <h2 className={r.victory ? 'win' : 'lose'}>
-        {r.checkpoint ? 'Dawn is still far' : r.victory ? 'The flame endures' : r.endless ? 'The endless night claims you' : 'You died'}
+        {r.deep
+          ? r.victory
+            ? `Depth ${r.deep} cleared`
+            : 'The Deep keeps you'
+          : r.checkpoint
+            ? 'Dawn is still far'
+            : r.victory
+              ? 'The flame endures'
+              : r.endless
+                ? 'The endless night claims you'
+                : 'You died'}
       </h2>
+      {r.deep !== undefined && <p className="sub">The Ashen Deep is a prototype: no Top 10, and your blessings were never at stake.</p>}
       {r.checkpoint && <p className="sub">{fmtTime(r.time)} into the night. Take what you carry home, or go deeper.</p>}
       <div className="summary">
         <div>
@@ -35,7 +48,7 @@ export function GameOver() {
         </div>
       </div>
       {r.cheated && <p className="cheat-note">Cheats were on – no achievements or Top 10 for this run.</p>}
-      {TOP10_OPEN && !r.cheated && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
+      {TOP10_OPEN && !r.cheated && r.deep === undefined && <SaveScore key={r.runId + (r.endless ? '-e' : '')} result={r} />}
       {r.victory ? (
         <p className="gold-line">
           <span className="coin" /> +{fmtNum(r.gold)} gold banked · {fmtNum(bank)} to spend in the Store · {r.character}'s blessings are kept

@@ -7,14 +7,34 @@ import { sfx } from '../systems/Sfx';
  * Rare floor items (Ash & Hollow atlas sprites): bread heals, a lost soul pulls every gem,
  * an ember shard blasts the whole screen, and chests (from elites and bosses) hold upgrades.
  */
-export type PickupKind = 'bread' | 'soul' | 'bomb' | 'chest';
+export type PickupKind = 'bread' | 'soul' | 'bomb' | 'chest' | DeepPickup;
+/** the Ashen Deep's loot: banked or carried by the Deep itself */
+export type DeepPickup = 'titanite' | 'brimstone' | 'torch' | 'powder' | 'omen';
 const TEX: Record<PickupKind, string> = {
   bread: 'item:bread',
   soul: 'item:soul_lost_knight',
   bomb: 'item:flask_shard',
   chest: 'chest',
+  titanite: 'item:titanite',
+  brimstone: 'item:ember_herb',
+  torch: 'prop:torch',
+  powder: 'prop:barrel',
+  omen: 'item:soul_nameless',
 };
-const GLOW: Record<PickupKind, number> = { bread: 0xffd090, soul: 0x80d0ff, bomb: 0xff8030, chest: 0xffe070 };
+const GLOW: Record<PickupKind, number> = {
+  bread: 0xffd090,
+  soul: 0x80d0ff,
+  bomb: 0xff8030,
+  chest: 0xffe070,
+  titanite: 0xa0c8ff,
+  brimstone: 0xffe040,
+  torch: 0xffa040,
+  powder: 0xff7030,
+  omen: 0xd0a0ff,
+};
+const TINT: Partial<Record<PickupKind, number>> = { brimstone: 0xffe060, powder: 0xb08060 };
+/** these stay until taken (the rest blink and go) */
+const KEEP = new Set<PickupKind>(['chest', 'titanite', 'brimstone', 'torch', 'powder', 'omen']);
 
 interface Pickup {
   kind: PickupKind;
@@ -39,6 +59,7 @@ export class Pickups {
   drop(kind: PickupKind, x: number, y: number) {
     const img = this.g.add.image(x, y, TEX[kind]).setDepth(DEPTH.PICKUPS);
     if (kind === 'chest') img.setScale(1.25);
+    if (TINT[kind] !== undefined) img.setTint(TINT[kind]);
     const glow = this.g.add
       .image(x, y, 'glow')
       .setTint(GLOW[kind])
@@ -78,7 +99,7 @@ export class Pickups {
       const p = this.list[i];
       p.t += dt;
       p.age += dt;
-      if (p.kind !== 'chest' && p.age >= DESPAWN_AT) {
+      if (!KEEP.has(p.kind) && p.age >= DESPAWN_AT) {
         this.g.fx.smoke.emitParticleAt(p.x, p.y, 3);
         p.img.destroy();
         p.glow.destroy();
@@ -88,7 +109,7 @@ export class Pickups {
       const bobY = Math.sin(p.t * 3) * 2;
       p.img.setPosition(p.x, p.y + bobY);
       p.glow.setPosition(p.x, p.y + bobY).setAlpha(0.45 + Math.sin(p.t * 5) * 0.15);
-      if (p.kind !== 'chest' && p.age >= BLINK_AT) {
+      if (!KEEP.has(p.kind) && p.age >= BLINK_AT) {
         // blinking, faster in the last 10 seconds
         const rate = p.age >= DESPAWN_AT - 10 ? 12 : 5;
         const on = Math.floor(p.age * rate) % 2 === 0;
@@ -128,6 +149,8 @@ export class Pickups {
         g.fx.flash(p.x, p.y, 10, 70, 0xffe070, 0.6, 1);
         g.queueChest();
         break;
+      default:
+        g.deep?.collect(p.kind);
     }
   }
 }

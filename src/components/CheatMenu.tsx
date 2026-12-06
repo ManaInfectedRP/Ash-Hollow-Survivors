@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { bus } from '../game/bus';
 import { DEBUG, cheating, useCheats, type CheatAction, type CheatFlags } from '../game/cheats';
 import { BOSSES } from '../game/data/bosses';
+import { useDeep } from '../game/deep/deepMeta';
 import { useMeta } from '../game/meta';
 import { useCos } from '../game/cosmetics';
 import { SEASONS } from '../game/seasons';
@@ -151,6 +152,7 @@ function Menu() {
       <h4>Account</h4>
       <div className="cheat-grid">
         <button onClick={() => (useMeta.getState().grant(10000), sfx.coin())}>+10,000 gold</button>
+        <button onClick={() => (useDeep.getState().grant(1000, 9999), sfx.coin())}>+1,000 Titanite, full Brimstone</button>
         <button onClick={() => (useCos.getState().cheatEmbers(5000), sfx.coin())}>+5,000 Embers</button>
         <button onClick={() => (useMeta.getState().unlockHeroes(), sfx.chest())}>All heroes</button>
         <button onClick={() => (useCos.getState().cheatOwnAll(), sfx.chest())}>All cosmetics</button>

@@ -4,7 +4,7 @@ import type { Difficulty } from '../game/difficulty';
 export type Screen = 'title' | 'playing' | 'levelup' | 'paused' | 'over';
 
 /** the title screen's pages: the main menu, the three Play steps, and the side pages */
-export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'skins' | 'top10' | 'achievements' | 'settings';
+export type TitleView = 'main' | 'hero' | 'difficulty' | 'horde' | 'store' | 'skins' | 'top10' | 'achievements' | 'settings' | 'deep';
 
 export interface Offer {
   kind: 'weapon' | 'passive' | 'heal' | 'gold' | 'prestige';
@@ -44,6 +44,25 @@ export interface Hud {
   momentum: number;
 }
 
+export interface DeepHud {
+  depth: number;
+  /** 0..1 of the way to the vein */
+  progress: number;
+  /** Hollow Dark stacks */
+  dark: number;
+  /** the cart is waiting for you */
+  waiting: boolean;
+  phase: 'ride' | 'guard' | 'loot' | 'exit';
+  torches: number;
+  torchMax: number;
+  powder: number;
+  powderMax: number;
+  /** Titanite gathered on this expedition */
+  titanite: number;
+  biome: string;
+  city: boolean;
+}
+
 export interface DamageRow {
   id: string;
   name: string;
@@ -81,6 +100,10 @@ export interface RunResult {
   score: number;
   /** the cheat menu was used: no achievements, no Top 10 */
   cheated: boolean;
+  /** an Ashen Deep node: its depth (no Top 10 for the Deep) */
+  deep?: number;
+  /** the Ashen Deep: the node just played and what the expedition carries */
+  deepRun?: { x: number; y: number; titanite: number; omens: Partial<Record<string, number>>; nodes: number; gold: number };
   /** one id per run: its score is saved once */
   runId: string;
 }
@@ -94,6 +117,8 @@ interface GameState {
   offers: Offer[];
   offerTitle: string;
   boss: { name: string; hp: number; max: number } | null;
+  /** the Ashen Deep's HUD (null outside the Deep) */
+  deep: DeepHud | null;
   banner: { text: string; id: number } | null;
   result: RunResult | null;
   /** the endless night is on (HUD tag) */
@@ -121,6 +146,7 @@ export const useGame = create<GameState>((set) => ({
   offers: [],
   offerTitle: '',
   boss: null,
+  deep: null,
   banner: null,
   result: null,
   endless: false,
