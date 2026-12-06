@@ -96,6 +96,7 @@ export function DeepMap({ charId, diff, onBack, onStore }: { charId: string; dif
   const [tab, setTab] = useState<'map' | 'ups'>('map');
   const mapRef = useRef<HTMLDivElement>(null);
   const char = CHARACTERS.find((c) => c.id === charId) ?? CHARACTERS[0];
+  const build = useDeep((s) => s.builds[char.id]);
 
   const { start, rows, cols } = useMemo(() => {
     const start = new Set<string>([nodeKey(0, 1)]);
@@ -221,6 +222,9 @@ export function DeepMap({ charId, diff, onBack, onStore }: { charId: string; dif
               </span>
               <span>
                 Guardian: {node.city ? BOSSES[cityBossIndex(sy)].name : `${2 + Math.floor(sy / 8)} golden elites`}
+              </span>
+              <span title="A hero keeps the build it brings home; an expedition lost loses it">
+                {build ? `${char.name}: level ${build.level}, ${build.weapons.length} spell${build.weapons.length === 1 ? '' : 's'} kept` : `${char.name} sets out fresh`}
               </span>
               <span>
                 Ride <Icon id="deep:brimstone" size={10} /> {cost}

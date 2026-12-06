@@ -21,6 +21,9 @@ export interface Chamber {
 
 /** rail sample spacing (px) */
 const STEP = 16;
+/** a cracked plug's radius, and its length along a cache's crawlway (px) */
+const CRACK_R = 28;
+const PLUG = 100;
 
 export class Tunnel {
   /** rail samples, every STEP px along the rail */
@@ -89,13 +92,21 @@ export class Tunnel {
       this.pockets.push({ x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r: 58 + rnd() * 28 });
     }
 
-    // hidden caches: further out than the pockets, behind a cracked wall
+    // hidden caches: further out than the pockets, behind a cracked wall. A spot is only taken where
+    // the cache and its cracked stretch are well clear of everything else that is open, so the crack
+    // is the only way in
     for (let k = 0; k < 2; k++) {
-      const s = this.length * (0.25 + 0.45 * k + rnd() * 0.2);
-      const p = this.pointAt(s);
-      const side = rnd() < 0.5 ? -1 : 1;
-      const off = this.halfWidthAt(s) + 110 + rnd() * 30;
-      this.caches.push({ x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r: 44 + rnd() * 12 });
+      for (let tries = 0; tries < 40; tries++) {
+        const s = this.length * (0.2 + 0.4 * k + rnd() * 0.3);
+        const p = this.pointAt(s);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const off = this.halfWidthAt(s) + 230 + rnd() * 60;
+        const c = { x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r: 44 + rnd() * 12 };
+        if (this.cacheClear(c)) {
+          this.caches.push(c);
+          break;
+        }
+      }
     }
 
     // ---- rasterize the open cells
@@ -134,20 +145,83 @@ export class Tunnel {
       this.carve(p.x, p.y, p.r);
     }
     for (const c of this.caches) {
-      const s = this.nearestS(c.x, c.y);
-      const q = this.pointAt(s);
-      const d = Math.hypot(c.x - q.x, c.y - q.y);
-      // the middle of the passage is cracked rock
-      for (let t = 0; t <= d; t += 8) {
-        const k = t / d;
-        this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, 18, k > 0.4 && k < 0.7 ? 2 : 1);
-      }
+      const { q, d, a } = this.cachePassage(c);
+      // the cracked plug first, wider than the crawlway, so no open cell can slip around it ...
+      for (let t = a; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R, 2);
+      // ... then the crawlway up to it and the cache behind it, which leave the plug's middle alone
+      for (let t = 0; t <= a; t += 8) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, 18);
       this.carve(c.x, c.y, c.r);
+    }
+    this.sealCaches();
+  }
+
+  /** a cache's crawlway: from the rail point nearest it, `d` px long, cracked from `a` px on */
+  private cachePassage(c: Chamber) {
+    const q = this.pointAt(this.nearestS(c.x, c.y));
+    const d = Math.hypot(c.x - q.x, c.y - q.y);
+    return { q, d, a: d - c.r - PLUG };
+  }
+
+  /** the cache, and its crawlway from the crack on, keep their distance from every other open place */
+  private cacheClear(c: Chamber) {
+    const { q, d, a } = this.cachePassage(c);
+    if (a < 0) return false;
+    const pts: [number, number, number][] = [[c.x, c.y, c.r]];
+    for (let t = a; t < d; t += 12) pts.push([q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R]);
+    const gap = 48;
+    const far = (x: number, y: number, r: number, ox: number, oy: number, or: number) => Math.hypot(x - ox, y - oy) > r + or + gap;
+    for (const [x, y, r] of pts) {
+      for (let i = 0; i < this.px.length; i++) if (!far(x, y, r, this.px[i], this.py[i], this.hw[i])) return false;
+      for (const o of [this.start, this.end, ...this.pockets, ...this.caches]) if (!far(x, y, r, o.x, o.y, o.r)) return false;
+      // the pockets' crawlways
+      for (const p of this.pockets) {
+        const pq = this.pointAt(this.nearestS(p.x, p.y));
+        const pd = Math.hypot(p.x - pq.x, p.y - pq.y) || 1;
+        for (let t = 0; t <= pd; t += 12) if (!far(x, y, r, pq.x + ((p.x - pq.x) * t) / pd, pq.y + ((p.y - pq.y) * t) / pd, 22)) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * The last word on the caches: walk the open cells from the start chamber, corners included, and
+   * any cache that walk reaches has a leak. That one stops being a cache (no loot), and its crack
+   * goes, so no cracked wall leads to nothing.
+   */
+  private sealCaches() {
+    const { gw, gh, open } = this;
+    const seen = new Uint8Array(gw * gh);
+    const sx = Math.floor(this.start.x / CELL) - this.gx0;
+    const sy = Math.floor(this.start.y / CELL) - this.gy0;
+    const stack = [sy * gw + sx];
+    seen[stack[0]] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      const x = i % gw;
+      const y = (i - x) / gw;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          const j = ny * gw + nx;
+          if (seen[j] || open[j] !== 1) continue;
+          seen[j] = 1;
+          stack.push(j);
+        }
+    }
+    for (let k = this.caches.length - 1; k >= 0; k--) {
+      const c = this.caches[k];
+      const i = (Math.floor(c.y / CELL) - this.gy0) * gw + (Math.floor(c.x / CELL) - this.gx0);
+      if (!seen[i]) continue;
+      this.caches.splice(k, 1);
+      const { q, d, a } = this.cachePassage(c);
+      for (let t = a; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R + CELL, 1, true);
     }
   }
 
   /** open every cell within r px of (x, y), with a ragged edge (or mark it cracked: v = 2) */
-  private carve(x: number, y: number, r: number, v = 1) {
+  private carve(x: number, y: number, r: number, v = 1, onlyCracks = false) {
     const gx0 = Math.floor((x - r - CELL) / CELL);
     const gy0 = Math.floor((y - r - CELL) / CELL);
     const gx1 = Math.ceil((x + r + CELL) / CELL);
@@ -161,7 +235,8 @@ export class Tunnel {
         const cy = (gy + 0.5) * CELL;
         const jag = ((hash2(gx, gy, this.seed) & 7) - 3.5) * 2.5;
         const i = ly * this.gw + lx;
-        if (Math.hypot(cx - x, cy - y) <= r + jag && this.open[i] !== 1) this.open[i] = v;
+        if (Math.hypot(cx - x, cy - y) > r + jag || this.open[i] === 1) continue;
+        if (!onlyCracks || this.open[i] === 2) this.open[i] = v;
       }
   }
 

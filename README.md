@@ -220,13 +220,17 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
   back up) with the cards on the results screen, and the next tunnel starts with the same spells, level,
   life and gold. Or **return to the surface** and bank everything. You can start from depth 1 or from
   any node next to one you have cleared.
-- **Stakes:** dying loses what the expedition carried (its Titanite, gold and omens), never the skill
-  tree or the nodes cleared. A node cleared before pays half.
+- **Each hero keeps its build** between expeditions: the spells, passives and level it brought home.
+  The next expedition with that hero starts from them, at full life (the Deep map shows what it carries).
+- **Stakes:** dying (or giving up) loses what the expedition carried (its Titanite, gold and omens) and
+  the hero's kept build, never the skill tree or the nodes cleared. A node cleared before pays half.
 
 ### One node
 
 - **The tunnel** (`src/game/deep/Tunnel.ts`): about 4,800 px of rail from the start chamber to the
   vein, four side pockets off it in the dark and two **hidden caches** behind glowing cracked rock.
+  A cache is only placed where it and its cracked plug are well clear of every other open place, and a
+  walk of the open cells from the start must not reach it, so the crack is the only way in.
   The World reads its open cells instead of placing biome props; the rest is rock, baked with a
   smoothed edge, a cliff face under the walls and lips along their tops (`World.bakeRock`).
 - **The Ember Cart** (`src/game/deep/Deep.ts`) rolls along the rail at 28 px/s, but only while you are

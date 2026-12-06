@@ -419,7 +419,10 @@ export class GameScene extends Phaser.Scene {
     const onDeepStart = (charId: string, difficulty: Difficulty, x: number, y: number) => {
       const st = deepStats(useDeep.getState().ups);
       const omen = useDeep.getState().useArmed();
-      this.scene.restart({ charId, mode: 'deep', horde: 1, difficulty, deep: { x, y, omen, loot: { titanite: 0, omens: {} }, torches: st.torches, powder: st.powder, nodes: 0 } });
+      // the hero sets out with the build it last brought home, at full health
+      const b = useDeep.getState().builds[charId];
+      const carry: Carry | undefined = b && { ...b, hp: Infinity, gold: 0, bankedSoFar: 0, kills: 0, dmg: [], revivesUsed: 0 };
+      this.scene.restart({ charId, mode: 'deep', horde: 1, difficulty, carry, deep: { x, y, omen, loot: { titanite: 0, omens: {} }, torches: st.torches, powder: st.powder, nodes: 0 } });
     };
     const onDeepNext = (x: number, y: number) => this.deepNext(x, y);
     const onDeepReturn = () => this.deepReturn();
@@ -811,7 +814,9 @@ export class GameScene extends Phaser.Scene {
     if (this.attract) return { gold: 0, ranks: 0 };
     const gold = this.unbanked;
     this.bankedSoFar = this.arsenal.gold;
-    // the Deep only takes what you carried: the skill tree was never at stake there
+    // the Deep only takes what you carried (the build the hero brought down with it): the skill tree
+    // was never at stake there
+    if (this.deep) useDeep.getState().loseBuild(this.player.char.id);
     const ranks = this.deep ? 0 : useMeta.getState().lose(this.player.char.id);
     return { gold, ranks };
   }
@@ -918,6 +923,8 @@ export class GameScene extends Phaser.Scene {
     if (!d || !this.over || !st.result?.victory) return;
     this.bankGold();
     useDeep.getState().bankLoot(d.run.loot);
+    const { weapons, passives, level, xp, xpNext } = this.snapshot();
+    useDeep.getState().keepBuild(this.player.char.id, { weapons, passives, level, xp, xpNext });
     ach.deepHome(d.run.nodes);
     st.set({ titleView: 'deep' });
     this.scene.restart({});
