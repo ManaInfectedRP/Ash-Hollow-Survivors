@@ -321,7 +321,7 @@ Press F (or ⇶) in a run to draw the flow field.
 
 ### Cheat menu
 
-With `?debug` a ☠ button sits in the bottom-left corner; it and `` ` `` / F2 open the cheat menu
+With `?debug` a ☠ button sits in the bottom-left corner; it and `` ` `` open the cheat menu
 (`src/components/CheatMenu.tsx`, `src/game/cheats.ts`):
 
 - **Toggles** (saved across reloads): God mode, No tentacles (the Grasping Dead never rise where you
@@ -335,6 +335,16 @@ With `?debug` a ☠ button sits in the bottom-left corner; it and `` ` `` / F2 o
   Store sells (the calendar, none, or any one of them)
 
 A run that uses any cheat (Achievement skins aside) gets a banner, no achievements and no Top 10.
+
+### Recording clips
+
+With `?debug`, F2 (or the red ● button beside ☠) records a 30-second clip and downloads it as
+`ash-hollow-clip_<date>.mp4` (`.webm` where the browser can't write MP4); F2 again stops early and saves
+what was recorded (`src/game/recorder.ts`). The first clip asks which tab to share: pick this one, with
+"Also share tab audio" on, and the clip has the HUD and the sound. The share stays open so later clips
+start at once; Chrome's "Stop sharing" ends it. The countdown shows in the tab title and the debug buttons
+hide while recording, so neither lands in the clip. Without tab capture it records the bare canvas
+(no HUD, no sound).
 
 ## Layout
 

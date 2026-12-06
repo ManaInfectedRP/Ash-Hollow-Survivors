@@ -7,6 +7,7 @@ import { useCos } from '../game/cosmetics';
 import { SEASONS } from '../game/seasons';
 import { sfx } from '../game/systems/Sfx';
 import { useGame } from '../stores/game';
+import { CLIP_SECONDS, toggle as recToggle, useRec } from '../game/recorder';
 
 const TOGGLES: { id: keyof CheatFlags; label: string; hint: string }[] = [
   { id: 'god', label: 'God mode', hint: 'Take no damage' },
@@ -35,8 +36,9 @@ const EVENTS = ['portal', 'rift', 'shrine', 'bloodmoon', 'gilded'];
 const SPEEDS = [0.5, 1, 2, 4];
 
 /**
- * The cheat menu, only with ?debug in the URL. ` (backquote) or F2 opens and closes it. Toggles are
- * saved; a run that uses any cheat gets no achievements and no Top 10.
+ * The cheat menu, only with ?debug in the URL. ` (backquote) opens and closes it. Toggles are
+ * saved; a run that uses any cheat gets no achievements and no Top 10. F2 (or the ● button) records a
+ * clip, see recorder.ts.
  */
 export function CheatMenu() {
   if (!DEBUG) return null;
@@ -51,11 +53,16 @@ function Menu() {
   const inRun = screen !== 'title' && screen !== 'over';
   const on = cheating();
 
+  const rec = useRec();
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Backquote' || e.key === 'F2') {
+      if (e.code === 'Backquote') {
         e.preventDefault();
         setOpen((o) => !o);
+      } else if (e.key === 'F2' && !e.repeat) {
+        e.preventDefault();
+        recToggle();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -67,18 +74,26 @@ function Menu() {
     bus.emit('cheat', id, arg);
   };
 
+  // while recording the debug buttons hide so they stay out of the clip (the countdown is in the tab title)
+  if (rec.recording) return null;
+
   if (!open)
     return (
-      <button className={`cheat-fab ${on ? 'on' : ''}`} onClick={() => setOpen(true)} title="Cheats (` or F2)">
-        ☠
-      </button>
+      <>
+        <button className={`cheat-fab ${on ? 'on' : ''}`} onClick={() => setOpen(true)} title="Cheats (`)">
+          ☠
+        </button>
+        <button className="rec-fab" onClick={recToggle} disabled={rec.busy} title={`Record a ${CLIP_SECONDS}s clip (F2; F2 again stops early)`}>
+          ●
+        </button>
+      </>
     );
 
   return (
     <div className="cheat-menu" role="dialog" aria-label="Cheats">
       <header>
         <b>☠ Cheats</b>
-        <span className="cheat-key">` / F2</span>
+        <span className="cheat-key">`</span>
         <button className="cheat-x" onClick={() => setOpen(false)} aria-label="Close">
           ✕
         </button>
