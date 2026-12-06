@@ -361,6 +361,13 @@ export function DeepActions() {
   if (!deep) return null;
   return (
     <div className="deep-acts">
+      {deep.phase === 'vein' && (
+        <button className="deep-act wake" disabled={!deep.near} onPointerDown={(e) => (e.preventDefault(), bus.emit('deepWake'))} title="Touch the vein's crystal (Space): the last wave wakes">
+          <span className="gem" aria-hidden />
+          <span className="n">{deep.near ? 'Wake' : 'Closer'}</span>
+          <span className="key">␣</span>
+        </button>
+      )}
       <button className="deep-act" disabled={!deep.torches} onPointerDown={(e) => (e.preventDefault(), bus.emit('torch'))} title="Throw a torch (Q): a safe light of its own">
         <img src="assets/atlas/props/torch.png" alt="" />
         <span className="n">

@@ -52,7 +52,9 @@ export interface DeepHud {
   dark: number;
   /** the cart is waiting for you */
   waiting: boolean;
-  phase: 'ride' | 'guard' | 'loot' | 'exit';
+  phase: 'ride' | 'vein' | 'guard' | 'loot' | 'exit';
+  /** close enough to touch the vein's crystal */
+  near: boolean;
   torches: number;
   torchMax: number;
   powder: number;

@@ -36,7 +36,7 @@ const TINT: Partial<Record<PickupKind, number>> = { brimstone: 0xffe060, powder:
 /** these stay until taken (the rest blink and go) */
 const KEEP = new Set<PickupKind>(['chest', 'titanite', 'brimstone', 'torch', 'powder', 'omen']);
 
-interface Pickup {
+export interface Pickup {
   kind: PickupKind;
   x: number;
   y: number;
@@ -71,6 +71,11 @@ export class Pickups {
   }
 
   /** direction to the nearest chest (for the HUD arrow) */
+  /** the chests lying about now */
+  chests() {
+    return this.list.filter((p) => p.kind === 'chest');
+  }
+
   nearestChest() {
     let best: Pickup | null = null;
     let bd = Infinity;

@@ -399,6 +399,7 @@ export class GameScene extends Phaser.Scene {
     kb?.on('keydown-F', () => this.toggleFlow());
     kb?.on('keydown-Q', () => this.deepAct('torch'));
     kb?.on('keydown-E', () => this.deepAct('powder'));
+    kb?.on('keydown-SPACE', () => this.deepAct('wake'));
     const onPick = (i: number) => this.pick(i);
     const onResume = () => this.setScreen('playing');
     const onPause = () => this.togglePause(true);
@@ -415,6 +416,7 @@ export class GameScene extends Phaser.Scene {
     const onFlow = () => this.toggleFlow();
     const onTorch = () => this.deepAct('torch');
     const onPowder = () => this.deepAct('powder');
+    const onWake = () => this.deepAct('wake');
     const onDeepStart = (charId: string, difficulty: Difficulty, x: number, y: number) => {
       const st = deepStats(useDeep.getState().ups);
       const omen = useDeep.getState().useArmed();
@@ -434,6 +436,7 @@ export class GameScene extends Phaser.Scene {
     bus.on('flow', onFlow);
     bus.on('torch', onTorch);
     bus.on('powder', onPowder);
+    bus.on('deepWake', onWake);
     bus.on('deepStart', onDeepStart);
     bus.on('deepNext', onDeepNext);
     bus.on('deepReturn', onDeepReturn);
@@ -460,6 +463,7 @@ export class GameScene extends Phaser.Scene {
       bus.off('flow', onFlow);
       bus.off('torch', onTorch);
       bus.off('powder', onPowder);
+      bus.off('deepWake', onWake);
       bus.off('deepStart', onDeepStart);
       bus.off('deepNext', onDeepNext);
       bus.off('deepReturn', onDeepReturn);
@@ -843,10 +847,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Q / E and the HUD's buttons: throw a torch or a powder keg in the Deep */
-  private deepAct(what: 'torch' | 'powder') {
+  private deepAct(what: 'torch' | 'powder' | 'wake') {
     if (!this.deep || this.over || useGame.getState().screen !== 'playing') return;
     if (what === 'torch') this.deep.throwTorch();
-    else this.deep.throwPowder();
+    else if (what === 'powder') this.deep.throwPowder();
+    else this.deep.wake();
   }
 
   /** the build as it stands, to carry into the next Deep node */

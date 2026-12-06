@@ -241,8 +241,11 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
   a 1.3 s fuse it blasts the dead around it, and blasts cracked rock open to a cache.
 - **The horde** is 14% of a normal wave, spawned in the tunnel just out of sight; only encirclements,
   void portals and bonfire shrines happen down here, and no boss comes on a schedule.
-- **The vein:** when the cart arrives, its guardians wake: golden elites (more the deeper you are), or a
-  city's great soul (a later boss every five depths). Slay them and take the chest to clear the node.
+- **The vein:** when the cart arrives, a cyan crystal waits at the end of the tunnel. Touch it (click
+  or tap it, the cyan button bottom right, or Space, from close by) and the **last wave** wakes around
+  it: a crowd of the night's enemies with golden elites among them (more the deeper you are), or a
+  city's great soul. Slay all of it and the guardians' chests fly to you; then choose the way on. The
+  chests in side pockets and caches are optional.
 - **Depth** sets the wave the node opens on and scales enemy health (+12% a depth) and the damage of
   enemies and the dark (+8% a depth).
 

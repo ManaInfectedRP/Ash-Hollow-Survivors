@@ -91,6 +91,9 @@ export function Hud() {
                 <span className="cart" style={{ left: `${deep.progress * 100}%` }} />
               </div>
               {deep.waiting && <div className="deep-note">the cart waits</div>}
+              {deep.phase === 'vein' && <div className="deep-note goal">{deep.near ? 'touch the crystal' : 'go to the cyan crystal'}</div>}
+              {deep.phase === 'guard' && <div className="deep-note goal">slay the last wave</div>}
+              {deep.phase === 'loot' && <div className="deep-note goal">take the guardians' chest</div>}
               {deep.dark > 0 && <div className={`deep-dark ${deep.dark >= 20 ? 'deep' : ''}`}>◐ {deep.dark} dark</div>}
             </div>
           )}

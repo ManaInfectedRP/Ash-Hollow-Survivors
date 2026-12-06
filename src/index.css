@@ -1039,6 +1039,10 @@ html.short .shop-char .spellbook.small {
   color: #ffcf9a;
   animation: deep-blink 1s steps(2) infinite;
 }
+.deep-note.goal {
+  color: #ffe070;
+  animation: none;
+}
 .deep-dark {
   color: #c8a8ff;
   background: rgba(30, 10, 50, 0.8);

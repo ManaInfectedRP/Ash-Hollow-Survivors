@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CELL, DEPTH } from '../constants';
 import { BOSSES } from '../data/bosses';
 import { F_ELITE } from '../core/Horde';
+import type { Pickup } from '../core/Pickups';
 import { useGame } from '../../stores/game';
 import type { GameScene } from '../scenes/GameScene';
 import { sfx } from '../systems/Sfx';
@@ -45,9 +46,12 @@ const LEECH_CAP = 0.04;
 const DARK_COLOR = 0x07050c;
 const DARK_ALPHA = 0.96;
 /** the tunnel holds this share of a normal wave */
+/** how close to the vein's crystal you must be to touch it (px) */
+const WAKE_R = 110;
 export const DEEP_HORDE = 0.14;
 
-type Phase = 'ride' | 'guard' | 'loot' | 'exit';
+/** riding the rail, at the vein's crystal, fighting its last wave, taking the chests, on the way out */
+type Phase = 'ride' | 'vein' | 'guard' | 'loot' | 'exit';
 
 /** one node of an expedition: where it is, and what the expedition carries into it */
 export interface DeepRun {
@@ -111,7 +115,17 @@ export class Deep {
   private leechT = 0;
   private exitT = 0;
   private waitNagT = 0;
-  private guardLeft = 0;
+  /** the vein's crystal, waiting to be touched, and where it stands */
+  private crystal: Phaser.GameObjects.Image | null = null;
+  private crystalGlow: Phaser.GameObjects.Image | null = null;
+  private crystalX = 0;
+  private crystalY = 0;
+  /** the last wave's enemy slots still standing */
+  private wave = new Set<number>();
+  /** chests already lying about when the last wave woke (the pockets' and caches'): optional loot */
+  private sideChests = new Set<Pickup>();
+  /** time to the next head count of the last wave */
+  private guardCheck = 0;
   private lights: Torch[] = [];
   private kegs: Keg[] = [];
   private cart: Phaser.GameObjects.Image;
@@ -366,8 +380,35 @@ export class Deep {
     if (!lit && Math.random() < Math.min(0.6, this.dark * 0.02)) g.fx.motes.emitParticleAt(p.x + (Math.random() - 0.5) * 18, p.y - Math.random() * 20, 1);
 
     // ---- the vein: its guardians, then their chests, then the way on
-    if (this.phase === 'guard' && !g.bosses.length && this.guardLeft <= 0) this.clearVein();
-    if (this.phase === 'loot' && !g.pickups.nearestChest() && useGame.getState().screen === 'playing') {
+    if (this.phase === 'vein' && this.crystal) {
+      const pulse = 0.75 + 0.2 * Math.sin(this.time * 4);
+      this.crystalGlow?.setScale(0.6 + 0.12 * Math.sin(this.time * 4)).setAlpha(pulse);
+      this.crystal.setScale(1.6 + 0.05 * Math.sin(this.time * 4));
+    }
+    if (this.phase === 'guard') {
+      // a head count now and then, so a slot lost some other way never holds the node shut
+      this.guardCheck -= dt;
+      if (this.guardCheck <= 0) {
+        this.guardCheck = 0.5;
+        for (const i of this.wave) if (g.horde.state[i] !== 1) this.wave.delete(i);
+      }
+      if (!g.bosses.length && !this.wave.size) this.clearVein();
+    }
+    // the guardians' chests fly to you
+    if (this.phase === 'loot')
+      for (const c of g.pickups.chests()) {
+        if (this.sideChests.has(c)) continue;
+        const dx = p.x - c.x;
+        const dy = p.y - c.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1) {
+          const step = Math.min(d, (120 + d * 2) * dt);
+          c.x += (dx / d) * step;
+          c.y += (dy / d) * step;
+        }
+      }
+    // only the guardians' chests hold the way on; the pockets' and caches' are yours to leave
+    if (this.phase === 'loot' && !g.pickups.chests().some((c) => !this.sideChests.has(c)) && useGame.getState().screen === 'playing') {
       this.phase = 'exit';
       this.exitT = 2;
     }
@@ -508,40 +549,99 @@ export class Deep {
   /** an enemy fell (its slot still holds it): Ember Leech, and the vein's guardians */
   onKill(i: number) {
     if (this.lit) this.leechAcc += LEECH * this.g.player.stats.maxHp;
-    if (this.phase === 'guard' && this.g.horde.flags[i] & F_ELITE) this.guardLeft--;
+    if (this.phase === 'guard') this.wave.delete(i);
   }
 
+  /** the cart is at the vein: its crystal waits to be touched */
   private reachVein() {
     const g = this.g;
-    this.phase = 'guard';
+    this.phase = 'vein';
     const e = this.tunnel.end;
-    let x = e.x + e.r * 0.4;
+    let x = e.x + 30;
     const y = e.y;
-    for (let k = 0; k < 8 && !this.tunnel.isOpenAt(x, y); k++) x -= CELL;
+    for (let k = 0; k < 10 && !this.tunnel.isOpenAt(x, y); k++) x -= CELL;
+    this.crystalX = x;
+    this.crystalY = y;
+    // over the dark, so it burns there
+    this.crystalGlow = g.add.image(x, y - 16, 'glow').setTint(0x40d8ff).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6);
+    this.crystal = g.add
+      .image(x, y, 'b:crystal')
+      .setOrigin(0.5, 0.9)
+      .setScale(1.6)
+      .setTint(0x70f0ff)
+      .setDepth(DEPTH.PLAYER + 5)
+      .setInteractive({ useHandCursor: true });
+    this.crystal.on('pointerdown', () => this.wake());
+    g.banner("The vein: touch its crystal to wake the last wave");
+    sfx.pickup();
+  }
+
+  /** close enough to the crystal to touch it */
+  get nearCrystal() {
+    const p = this.g.player;
+    return this.phase === 'vein' && Math.hypot(p.x - this.crystalX, p.y - this.crystalY) <= WAKE_R;
+  }
+
+  /**
+   * Touch the vein's crystal (a click or tap on it, the HUD's button, Space): it shatters, and the last
+   * wave wakes around it, the guardians among them. Slay all of it to clear the node.
+   */
+  wake() {
+    const g = this.g;
+    if (this.phase !== 'vein' || !this.crystal) return;
+    if (!this.nearCrystal) {
+      g.toast('Get closer to the crystal');
+      return;
+    }
+    this.phase = 'guard';
+    this.sideChests = new Set(g.pickups.chests());
+    const x = this.crystalX;
+    const y = this.crystalY;
+    this.crystal.destroy();
+    this.crystalGlow?.destroy();
+    this.crystal = null;
+    this.crystalGlow = null;
+    g.fx.motes.emitParticleAt(x, y - 12, 24);
+    g.fx.shake(0.5);
+    sfx.roar();
+
+    // a spot on open rock-free floor around the crystal
+    const spot = (r0: number, r1: number): [number, number] => {
+      for (let k = 0; k < 8; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = r0 + Math.random() * (r1 - r0);
+        const sx = x + Math.cos(a) * r;
+        const sy = y + Math.sin(a) * r;
+        if (this.tunnel.isOpenAt(sx, sy)) return [sx, sy];
+      }
+      return [x, y];
+    };
+    const hpMul = g.director.hpMul;
+    // the rank and file of the night as it stands
+    const n = Math.min(40, 12 + 2 * this.depth);
+    for (let k = 0; k < n; k++) {
+      const [sx, sy] = spot(80, 170);
+      const i = g.horde.spawn(g.director.pickType(), sx, sy, hpMul);
+      if (i >= 0) this.wave.add(i);
+    }
     if (this.node.city) {
       const def = BOSSES[cityBossIndex(this.depth)];
       g.spawnBoss(def, x, y);
-      g.banner(`The city's guardian wakes: ${def.name}`);
+      g.banner(`The last wave, and the city's guardian: ${def.name}`);
       return;
     }
     // golden elites of the toughest kind about
-    const n = 2 + Math.floor(this.depth / 8);
     const type = g.director.toughest();
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2;
-      let ex = x + Math.cos(a) * 40;
-      let ey = y + Math.sin(a) * 40;
-      if (!this.tunnel.isOpenAt(ex, ey)) {
-        ex = x;
-        ey = y;
-      }
-      if (g.horde.spawn(type, ex, ey, g.director.hpMul, F_ELITE) >= 0) this.guardLeft++;
+    const e = 2 + Math.floor(this.depth / 8);
+    for (let k = 0; k < e; k++) {
+      const [sx, sy] = spot(30, 70);
+      const i = g.horde.spawn(type, sx, sy, hpMul, F_ELITE);
+      if (i >= 0) this.wave.add(i);
     }
-    g.banner("The vein's guardians wake");
-    sfx.roar();
+    g.banner("The last wave wakes: slay them all");
   }
 
-  /** the guardians are down: the node is cleared and pays */
+  /** the last wave is down: the node is cleared and pays */
   private clearVein() {
     const g = this.g;
     this.phase = 'loot';
@@ -601,6 +701,7 @@ export class Deep {
       dark: Math.floor(this.dark),
       waiting: this.waiting,
       phase: this.phase,
+      near: this.nearCrystal,
       torches: this.torches,
       torchMax: this.stats.torches,
       powder: this.powder,
@@ -617,6 +718,8 @@ export class Deep {
       l.glow.destroy();
     }
     for (const k of this.kegs) k.img.destroy();
+    this.crystal?.destroy();
+    this.crystalGlow?.destroy();
     this.rt.destroy();
     this.stamp.destroy();
     this.cart.destroy();

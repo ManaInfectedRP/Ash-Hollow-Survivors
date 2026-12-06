@@ -1733,6 +1733,29 @@ html.short .dc-cost {
   -webkit-user-select: none;
   padding: 0;
 }
+.deep-act.wake {
+  width: 66px;
+  height: 66px;
+  border-color: #50d8ff;
+  box-shadow: 0 0 14px rgba(80, 216, 255, 0.55);
+  animation: wake-pulse 1.2s ease-in-out infinite;
+}
+.deep-act.wake:disabled {
+  animation: none;
+}
+.deep-act.wake .gem {
+  width: 22px;
+  height: 22px;
+  transform: rotate(45deg) scaleY(1.25);
+  background: linear-gradient(135deg, #e8fcff 0%, #70f0ff 40%, #1a90c8 100%);
+  border: 1px solid #0a3a50;
+  box-shadow: 0 0 10px #50d8ff;
+}
+@keyframes wake-pulse {
+  50% {
+    box-shadow: 0 0 26px rgba(80, 216, 255, 0.9);
+  }
+}
 .deep-act img {
   width: 28px;
   height: 28px;
