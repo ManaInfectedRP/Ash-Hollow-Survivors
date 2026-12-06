@@ -21,7 +21,7 @@ export interface Chamber {
 
 /** rail sample spacing (px) */
 const STEP = 16;
-/** a cracked plug's radius, and its length along a cache's crawlway (px) */
+/** a cracked plug's radius, and its length from the tunnel's wall to the cache (px) */
 const CRACK_R = 28;
 const PLUG = 100;
 
@@ -92,16 +92,17 @@ export class Tunnel {
       this.pockets.push({ x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r: 58 + rnd() * 28 });
     }
 
-    // hidden caches: further out than the pockets, behind a cracked wall. A spot is only taken where
-    // the cache and its cracked stretch are well clear of everything else that is open, so the crack
-    // is the only way in
+    // hidden caches: behind a cracked plug that starts in the tunnel's own wall, so you see it as you
+    // pass. A spot is only taken where the cache and the plug are well clear of everything else that is
+    // open, so the crack is the only way in
     for (let k = 0; k < 2; k++) {
       for (let tries = 0; tries < 40; tries++) {
         const s = this.length * (0.2 + 0.4 * k + rnd() * 0.3);
         const p = this.pointAt(s);
         const side = rnd() < 0.5 ? -1 : 1;
-        const off = this.halfWidthAt(s) + 230 + rnd() * 60;
-        const c = { x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r: 44 + rnd() * 12 };
+        const r = 44 + rnd() * 12;
+        const off = this.halfWidthAt(s) + PLUG + r + rnd() * 16;
+        const c = { x: p.x - p.ty * off * side, y: p.y + p.tx * off * side, r };
         if (this.cacheClear(c)) {
           this.caches.push(c);
           break;
@@ -146,32 +147,38 @@ export class Tunnel {
     }
     for (const c of this.caches) {
       const { q, d, a } = this.cachePassage(c);
-      // the cracked plug first, wider than the crawlway, so no open cell can slip around it ...
-      for (let t = a; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R, 2);
-      // ... then the crawlway up to it and the cache behind it, which leave the plug's middle alone
-      for (let t = 0; t <= a; t += 8) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, 18);
+      // the cracked plug runs from inside the tunnel (only its rock cells crack) to the cache, and is
+      // wider than a crawlway, so no open cell slips around it
+      for (let t = a - 12; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R, 2);
       this.carve(c.x, c.y, c.r);
     }
     this.sealCaches();
   }
 
-  /** a cache's crawlway: from the rail point nearest it, `d` px long, cracked from `a` px on */
+  /** a cache's way in: straight from the rail point nearest it, `d` px long, cracked from the tunnel's wall (`a` px) on */
   private cachePassage(c: Chamber) {
-    const q = this.pointAt(this.nearestS(c.x, c.y));
+    const s = this.nearestS(c.x, c.y);
+    const q = this.pointAt(s);
     const d = Math.hypot(c.x - q.x, c.y - q.y);
-    return { q, d, a: d - c.r - PLUG };
+    return { q, d, a: this.halfWidthAt(s) };
   }
 
-  /** the cache, and its crawlway from the crack on, keep their distance from every other open place */
+  /** the cache keeps its distance from every other open place, and its plug from all but the tunnel it opens on */
   private cacheClear(c: Chamber) {
     const { q, d, a } = this.cachePassage(c);
-    if (a < 0) return false;
-    const pts: [number, number, number][] = [[c.x, c.y, c.r]];
-    for (let t = a; t < d; t += 12) pts.push([q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R]);
-    const gap = 48;
+    // a plug too short would be no wall at all
+    if (d - c.r - a < PLUG - 24) return false;
+    const gap = 40;
     const far = (x: number, y: number, r: number, ox: number, oy: number, or: number) => Math.hypot(x - ox, y - oy) > r + or + gap;
-    for (const [x, y, r] of pts) {
-      for (let i = 0; i < this.px.length; i++) if (!far(x, y, r, this.px[i], this.py[i], this.hw[i])) return false;
+    // the cache itself, and the plug past its first few cells (its face is in the tunnel's wall)
+    const pts: [number, number, number, boolean][] = [[c.x, c.y, c.r, true]];
+    for (let t = a + 24; t < d - c.r; t += 12) pts.push([q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R, false]);
+    for (const [x, y, r, chamber] of pts) {
+      for (let i = 0; i < this.px.length; i++) {
+        const dd = Math.hypot(x - this.px[i], y - this.py[i]);
+        // the cache well away from the tunnel; the plug only has to stay out of it
+        if (chamber ? dd <= r + this.hw[i] + gap : dd <= this.hw[i] + 12) return false;
+      }
       for (const o of [this.start, this.end, ...this.pockets, ...this.caches]) if (!far(x, y, r, o.x, o.y, o.r)) return false;
       // the pockets' crawlways
       for (const p of this.pockets) {
@@ -216,7 +223,7 @@ export class Tunnel {
       if (!seen[i]) continue;
       this.caches.splice(k, 1);
       const { q, d, a } = this.cachePassage(c);
-      for (let t = a; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R + CELL, 1, true);
+      for (let t = a - 12; t <= d - c.r; t += 6) this.carve(q.x + ((c.x - q.x) * t) / d, q.y + ((c.y - q.y) * t) / d, CRACK_R + CELL, 1, true);
     }
   }
 

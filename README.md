@@ -229,7 +229,8 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
 
 - **The tunnel** (`src/game/deep/Tunnel.ts`): about 4,800 px of rail from the start chamber to the
   vein, four side pockets off it in the dark and two **hidden caches** behind glowing cracked rock.
-  A cache is only placed where it and its cracked plug are well clear of every other open place, and a
+  The cracked plug starts in the tunnel's own wall, so you see it as you pass. A cache is only placed
+  where it and its plug are well clear of every other open place, and a
   walk of the open cells from the start must not reach it, so the crack is the only way in.
   The World reads its open cells instead of placing biome props; the rest is rock, baked with a
   smoothed edge, a cliff face under the walls and lips along their tops (`World.bakeRock`).
