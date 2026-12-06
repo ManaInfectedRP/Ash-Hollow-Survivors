@@ -196,7 +196,7 @@ export function Title() {
             </button>
           </nav>
           {exitNote && <p className="exit-note">The browser won't let the game close this tab. Close it yourself to leave.</p>}
-          <p className="hint">Move with WASD / arrows or drag on touch · spells cast themselves · Esc pauses</p>
+          <p className="hint">Move with WASD / arrows, a click, or drag on touch · spells cast themselves · Esc pauses</p>
         </div>
       </div>
     );

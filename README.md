@@ -20,7 +20,7 @@ npm run typecheck
 
 | | Keyboard | Touch |
 |---|---|---|
-| Move | WASD / arrows | thumb in the bottom-left: a floating stick appears where it lands |
+| Move | WASD / arrows, or click (hold to steer) where to go | thumb in the bottom-left: a floating stick appears where it lands |
 | Pick a level-up card | 1 – 4, or click | tap |
 | Take a chest's loot | Enter / Space, or click | tap |
 | Pause | Esc / P | ❚❚ |

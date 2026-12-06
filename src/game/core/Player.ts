@@ -112,6 +112,10 @@ export class Player {
   private auraAcc = 0;
   /** a miner's helmet lamp (the Deep's outfits): a glow on the brow, drawn over the dark. Looks only */
   private lamp: Phaser.GameObjects.Image | null = null;
+  /** click to move: where the mouse sent the hero (null: nowhere). A key, the stick, arriving or a wall ends it */
+  walkTo: { x: number; y: number } | null = null;
+  private walkStuck = 0;
+  private walkMark: Phaser.GameObjects.Graphics;
   /** how much bigger the outfit draws the hero (the Yeti): looks only, the hitbox stays */
   private size = 1;
   private shadow: Phaser.GameObjects.Image;
@@ -140,6 +144,7 @@ export class Player {
     this.bar = g.add.graphics().setDepth(DEPTH.PLAYER + 2);
     this.bones = g.cache.json.get('player-bones') as Record<string, Bone>;
     this.follow = g.add.zone(x, y, 1, 1);
+    this.walkMark = g.add.graphics().setDepth(DEPTH.PLAYER - 2);
     const kb = g.input.keyboard;
     if (kb)
       this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as Record<string, Phaser.Input.Keyboard.Key>;
@@ -389,6 +394,8 @@ export class Player {
 
   die() {
     this.dead = true;
+    this.walkTo = null;
+    this.walkMark.clear();
     this.lamp?.setVisible(false);
     this.sprite.stop();
     this.sprite.setFrame('dead');
@@ -423,7 +430,22 @@ export class Player {
         mx = stick.x;
         my = stick.y;
       }
+      if (mx || my || stick.active) this.walkTo = null;
+      else if (this.walkTo) {
+        const dx = this.walkTo.x - this.x;
+        const dy = this.walkTo.y - this.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 3) this.walkTo = null;
+        else {
+          // full speed until the last step, which lands on the spot instead of overshooting it
+          const m = Math.min(1, d / Math.max(1e-3, this.stats.speed * dt));
+          mx = (dx / d) * Math.max(0.2, m);
+          my = (dy / d) * Math.max(0.2, m);
+        }
+      }
     }
+    const x0 = this.x;
+    const y0 = this.y;
     const len = Math.hypot(mx, my);
     this.moving = len > 0.15;
     if (this.moving) {
@@ -435,7 +457,14 @@ export class Player {
       const sp = this.stats.speed * m * dt * (this.slowT > 0 ? 0.45 : 1);
       this.move(mx * sp, my * sp);
       if (Math.abs(mx) > 0.2) this.facing = mx < 0 ? -1 : 1;
+      // walking into a wall (or a crowd) on a click: give up rather than push at it forever
+      if (this.walkTo) {
+        const got = Math.hypot(this.x - x0, this.y - y0);
+        this.walkStuck = got < sp * 0.25 ? this.walkStuck + dt : 0;
+        if (this.walkStuck > 0.35) this.walkTo = null;
+      }
     }
+    this.drawWalkMark();
 
     if (this.invuln > 0) this.invuln -= dt;
     this.updateStillness(dt);
@@ -474,8 +503,19 @@ export class Player {
       const by = Math.round(this.y + this.hh + 3);
       b.fillStyle(0x000000, 0.7).fillRect(bx - 1, by - 1, w + 2, 4);
       b.fillStyle(0x5a0d14, 1).fillRect(bx, by, w, 2);
-      b.fillStyle(0xe02838, 1).fillRect(bx, by, Math.round((w * this.hp) / this.stats.maxHp), 2);
+      b.fillStyle(0xe02838, 1).fillRect(bx, by, Math.round(w * Math.min(1, Math.max(0, this.hp / this.stats.maxHp))), 2);
     }
+  }
+
+  /** a small ring on the ground where a click sent the hero */
+  private drawWalkMark() {
+    const g = this.walkMark;
+    g.clear();
+    const t = this.walkTo;
+    if (!t) return;
+    const p = 0.5 + 0.5 * Math.sin(performance.now() / 120);
+    g.lineStyle(1, 0xffd070, 0.55 + 0.35 * p);
+    g.strokeEllipse(t.x, t.y, 9 + 3 * p, 5 + 1.5 * p);
   }
 
   private move(dx: number, dy: number) {
@@ -557,6 +597,7 @@ export class Player {
     this.weapon.destroy();
     this.weaponGlow.destroy();
     this.lamp?.destroy();
+    this.walkMark.destroy();
     this.aura?.destroy();
     this.shadow.destroy();
     this.bar.destroy();

@@ -454,6 +454,33 @@ export class GameScene extends Phaser.Scene {
     if (cheating()) this.markCheated();
     const onHidden = () => document.hidden && this.togglePause(true);
     document.addEventListener('visibilitychange', onHidden);
+    // click to move: the mouse's left button sends the hero to the spot under it, and holding it down
+    // keeps steering toward the cursor. Only on the play field itself (the canvas, or the empty layers
+    // over it), never through a button; touch keeps its stick
+    let walkHeld = false;
+    const walkAt = (e: PointerEvent) => {
+      const r = this.game.canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const p = this.cameras.main.getWorldPoint(((e.clientX - r.left) / r.width) * this.scale.width, ((e.clientY - r.top) / r.height) * this.scale.height);
+      this.player.walkTo = { x: p.x, y: p.y };
+    };
+    const canWalk = () => !this.attract && !this.over && !this.player.dead && useGame.getState().screen === 'playing';
+    const onWalkDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !canWalk()) return;
+      const t = e.target as Element | null;
+      if (!t || (t !== this.game.canvas && !t.closest('.joy-zone'))) return;
+      walkHeld = true;
+      walkAt(e);
+    };
+    const onWalkMove = (e: PointerEvent) => {
+      if (!walkHeld) return;
+      if (!(e.buttons & 1)) walkHeld = false;
+      else if (canWalk()) walkAt(e);
+    };
+    const onWalkUp = () => (walkHeld = false);
+    window.addEventListener('pointerdown', onWalkDown);
+    window.addEventListener('pointermove', onWalkMove);
+    window.addEventListener('pointerup', onWalkUp);
     // let go of everything outside the scene when it stops: a restart (SHUTDOWN), or the whole game torn
     // down (DESTROY, which comes without a SHUTDOWN – a dev-server hot reload does it). Listeners left
     // on the shared bus would run on a dead scene and throw, cutting off the live scene's listeners.
@@ -479,6 +506,9 @@ export class GameScene extends Phaser.Scene {
       bus.off('cheat', onCheat);
       unsubCheats();
       document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pointerdown', onWalkDown);
+      window.removeEventListener('pointermove', onWalkMove);
+      window.removeEventListener('pointerup', onWalkUp);
       ach.runStop();
       this.arsenal.destroy();
       for (const b of this.bosses) b.destroy();
