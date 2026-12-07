@@ -234,6 +234,9 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
   walk of the open cells from the start must not reach it, so the crack is the only way in.
   The World reads its open cells instead of placing biome props; the rest is rock, baked with a
   smoothed edge, a cliff face under the walls and lips along their tops (`World.bakeRock`).
+- **Ruined cities** look apart from the caves around them: dark green walls laid in courses of blocks,
+  a floor of flagstones whose joints glow a faint green, urns, green crystals and braziers of green
+  fire about the streets, and a thinner, green-tinted dark (`World.cityFloor`, `CITY_ROCK`).
 - **Crates** (`src/game/deep/Crates.ts`): 11–18 crates, barrels and sacks along the walls and in some
   pockets. Walk into one, or catch it in a blast or a spell's area, and it breaks. Plain ones are
   half empty, the rest hold a few coins or some experience. The marked ones always pay: a red **TNT

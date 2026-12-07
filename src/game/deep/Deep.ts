@@ -51,6 +51,8 @@ const LEECH_CAP = 0.04;
 /** the darkness drawn over the world */
 const DARK_COLOR = 0x07050c;
 const DARK_ALPHA = 0.96;
+const CITY_DARK = 0x03120a;
+const CITY_DARK_ALPHA = 0.9;
 /** the tunnel holds this share of a normal wave */
 /** how close to the vein's crystal you must be to touch it (px) */
 const WAKE_R = 110;
@@ -724,7 +726,9 @@ export class Deep {
     if (rt.width !== cam.width || rt.height !== cam.height) rt.resize(cam.width, cam.height);
     const v = cam.worldView;
     rt.clear();
-    rt.fill(DARK_COLOR, DARK_ALPHA);
+    // a ruined city's dark is a little thinner and green, so its glowing streets show through
+    if (this.node.city) rt.fill(CITY_DARK, CITY_DARK_ALPHA);
+    else rt.fill(DARK_COLOR, DARK_ALPHA);
     const tex = 256;
     const st = this.stamp;
     st.setScale(((this.light / 0.8) * 2) / tex).setAlpha(1);

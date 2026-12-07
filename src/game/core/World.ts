@@ -55,6 +55,16 @@ const key = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
 const TN = CHUNK_PX / TILE;
 const VN = TN + 1;
 
+/** a ruined city's walls: dark green stone (per-channel multipliers, as MineBiome.rock) */
+const CITY_ROCK: [number, number, number] = [0.58, 0.95, 0.7];
+/** and what lies about its streets: urns, green crystals, braziers of green fire, the odd skull */
+const CITY_DECOR: [string, number, number?, number?][] = [
+  ['b:urn', 0.006, undefined, 0xa8b8a8],
+  ['b:crystal', 0.0035, 0x40ff90, 0x80ffc0],
+  ['b:brazier', 0.0018, 0x50ff90, 0x90c8a0],
+  ['prop:skull', 0.0025, undefined, 0x9ab0a0],
+  ['b:pebbles', 0.012, undefined, 0x7a9a88],
+];
 const CANDLE = 0xffb050;
 const TORCH = 0xff9a40;
 const MUSH = 0x60ffc0;
@@ -430,6 +440,8 @@ export class World {
   private generateTunnel(cx: number, cy: number, verts: Uint8Array, rnd: () => number): Chunk {
     const t = this.tunnel!;
     const mb = mineBiome(t.biome);
+    const decor = t.city ? CITY_DECOR : mb.decor;
+    const boulders = t.city ? ['b:basalt', 'b:rock'] : mb.boulders;
     const blocked = new Uint8Array(CHUNK * CHUNK);
     const props: PropSpec[] = [];
     const ox = cx * CHUNK;
@@ -446,11 +458,11 @@ export class World {
         if (blocked[ly * CHUNK + lx]) {
           // now and then a boulder fallen against the cliff face
           if (lx < CHUNK - 1 && ly < CHUNK - 1 && rnd() < 0.08 && t.isOpen(gx, gy + 2) && !t.isOpen(gx + 1, gy) && !t.isOpen(gx, gy + 1) && !t.isOpen(gx + 1, gy + 1))
-            props.push({ tex: mb.boulders[Math.floor(rnd() * mb.boulders.length)], gx, gy, scale: 2, solid: true, tint: 0x9a90a0 });
+            props.push({ tex: boulders[Math.floor(rnd() * boulders.length)], gx, gy, scale: 2, solid: true, tint: t.city ? 0x7a9a88 : 0x9a90a0 });
           continue;
         }
         let r = rnd();
-        for (const [tex, p, glow, tint] of mb.decor) {
+        for (const [tex, p, glow, tint] of decor) {
           if (r < p) {
             props.push({ tex, gx, gy, scale: 1, solid: false, glow, tint });
             break;
@@ -522,11 +534,47 @@ export class World {
    * - where the floor lies beside or above: a pale lip that frays into the ground, so the side walls
    *   and the bottom wall share one edge, turned to face the floor.
    */
+  /**
+   * A ruined city's floor: flagstones of dark green-grey stone in a running bond, each its own shade,
+   * their joints glowing a faint green as if lit from beneath.
+   */
+  private static cityFloor(wx: number, wy: number) {
+    const SH = 12;
+    const SW = 18;
+    const row = Math.floor(wy / SH);
+    const sx = wx + (row & 1 ? SW >> 1 : 0);
+    const col = Math.floor(sx / SW);
+    const lx = sx - col * SW;
+    const ly = wy - row * SH;
+    const h = hash2(col, row, 0x5c17) >>> 0;
+    const gr = World.grain()[((wy >> 1) & 127) * 128 + ((wx >> 1) & 127)];
+    let r: number;
+    let g: number;
+    let b: number;
+    if (lx === 0 || ly === 0) {
+      // the joint: a dim green glow, brighter in places
+      const bright = ((h >> 5) & 7) === 0 || ((wx * 7 + wy * 3 + (h & 31)) % 23 === 0);
+      r = bright ? 52 : 22;
+      g = bright ? 150 : 74;
+      b = bright ? 92 : 46;
+    } else {
+      const v = 50 + (h & 15) + (gr & 7) - (((h >> 4) & 3) === 0 ? 8 : 0);
+      // lit along the top-left of each stone, worn darker toward its bottom-right
+      const edge = ly === 1 || lx === 1 ? 10 : ly === SH - 1 || lx === SW - 1 ? -9 : 0;
+      r = (v + edge) * 0.82;
+      g = (v + edge) * 0.98;
+      b = (v + edge) * 0.86;
+    }
+    return (0xff000000 | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
+  }
+
   private bakeRock(c: Chunk) {
     const out = this.pix32;
     const W = CHUNK_PX;
     const t = this.tunnel!;
-    const [mr, mg, mbb] = mineBiome(t.biome).rock;
+    // a ruined city's walls are dark green stone, whatever the region around it
+    const [mr, mg, mbb] = t.city ? CITY_ROCK : mineBiome(t.biome).rock;
+    const city = t.city;
     const RM = World.RM;
     const RW = World.RW;
     const x0 = c.cx * CHUNK_PX - RM;
@@ -633,12 +681,13 @@ export class World {
       return rgb(v, v * 0.94, v * 1.04);
     };
     // the rock's top away from any edge repeats every 256 px: drawn once per biome
-    let rockTop = World.rockTops.get(t.biome);
+    const topKey = t.city ? `${t.biome}-city` : t.biome;
+    let rockTop = World.rockTops.get(topKey);
     if (!rockTop) {
       rockTop = new Uint32Array(256 * 256);
       const gr = World.grain();
       for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) rockTop[(y << 8) | x] = rockAt(x, y, gr[((y >> 1) & 127) * 128 + ((x >> 1) & 127)], 99);
-      World.rockTops.set(t.biome, rockTop);
+      World.rockTops.set(topKey, rockTop);
     }
 
     for (let py = 0; py < W; py++) {
@@ -657,7 +706,7 @@ export class World {
           if (ra <= 6) k = 150 + ra * 30;
           const rs = RS[i];
           if (rs <= 3) k = Math.min(k, 230 + rs * 25);
-          out[o] = shade(out[o], k);
+          out[o] = shade(city ? World.cityFloor(wx, wy) : out[o], k);
           continue;
         }
         const h = World.grain()[((wy >> 1) & 127) * 128 + ((wx >> 1) & 127)];
@@ -665,10 +714,19 @@ export class World {
         // ---- the cliff face
         if (below <= FACE) {
           const fromBottom = below - 1;
-          const band = (wy + Math.round(1.5 * Math.sin(wx * 0.21))) >> 2;
-          let v = 88 + (band & 1 ? 12 : 0) + (h & 7);
-          if ((band & 3) === 3 && ((h >> 4) & 3) === 0) v -= 24; // a seam between the layers
-          if ((wx + (band & 1) * 3) % 13 === 0 && h & 1) v -= 20; // a crack down the face
+          let v: number;
+          if (city) {
+            // a city's walls are laid in courses of blocks
+            const course = wy >> 2;
+            v = 84 + (course & 1 ? 8 : 0) + (h & 7);
+            if ((wy & 3) === 3) v -= 22;
+            else if ((wx + (course & 1) * 5) % 10 === 0) v -= 26;
+          } else {
+            const band = (wy + Math.round(1.5 * Math.sin(wx * 0.21))) >> 2;
+            v = 88 + (band & 1 ? 12 : 0) + (h & 7);
+            if ((band & 3) === 3 && ((h >> 4) & 3) === 0) v -= 24; // a seam between the layers
+            if ((wx + (band & 1) * 3) % 13 === 0 && h & 1) v -= 20; // a crack down the face
+          }
           v -= fromBottom * 1.5; // lit from below by the tunnel, darker toward the top
           if (fromBottom >= FACE - 2) v = 132 + (h & 7); // the lit lip along its top
           if (fromBottom === 0) v = 44; // its foot
