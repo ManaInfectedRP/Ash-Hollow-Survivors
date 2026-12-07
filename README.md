@@ -269,7 +269,7 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
 | Powder Horn | +1 keg | 4 |
 | Wider Kegs | 15% wider blasts | 4 |
 | Packed Powder | +40% blast damage | 5 |
-| Greased Axles | the cart rolls 10% faster | 3 |
+| Greased Axles | the cart rolls 15% faster | 5 |
 | Prospector's Pick | +15% Titanite found | 5 |
 
 **Omens** come from omen shrines and cities, one per biome. Arm one on the map before you descend and,

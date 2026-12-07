@@ -26,6 +26,11 @@ import { isCleared, useDeep, type DeepLoot } from './deepMeta';
 
 /** cart speed along the rail (px/s) */
 const SPEED = 28;
+/** the cart sprite's scale and its pivot (between the wheels), and where its torch and candle burn (px from the pivot, facing east) */
+const CART_K = 1.6;
+const CART_OY = 21.5 / 24;
+const TORCH_AT = [(2.5 - 14) * CART_K, (1.5 - 21.5) * CART_K] as const;
+const CANDLE_AT = [(23.5 - 14) * CART_K, (3.5 - 21.5) * CART_K] as const;
 /** the cart only rolls while you are this close (px) */
 const LEASH = 140;
 /** radius of the cart's safe light (px) */
@@ -130,6 +135,7 @@ export class Deep {
   private kegs: Keg[] = [];
   private cart: Phaser.GameObjects.Image;
   private lantern: Phaser.GameObjects.Image;
+  private candle: Phaser.GameObjects.Image;
   private rails: Phaser.GameObjects.Graphics;
   private rt: Phaser.GameObjects.RenderTexture;
   private stamp: Phaser.GameObjects.Image;
@@ -149,8 +155,9 @@ export class Deep {
     this.rails = g.add.graphics().setDepth(DEPTH.DECOR + 2);
     this.drawRails();
     const p = tunnel.pointAt(this.cartS);
-    this.cart = g.add.image(p.x, p.y, 'deep-cart').setOrigin(0.5, 0.8).setScale(1.6).setDepth(DEPTH.PLAYER - 1);
+    this.cart = g.add.image(p.x, p.y, 'deep-cart').setOrigin(0.5, CART_OY).setScale(CART_K).setDepth(DEPTH.PLAYER - 1);
     this.lantern = g.add.image(p.x, p.y, 'glow').setTint(0xffb060).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6).setScale(0.9);
+    this.candle = g.add.image(p.x, p.y, 'glow').setTint(0xffe0a0).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 6).setScale(0.32);
     const cam = g.cameras.main;
     this.rt = g.add.renderTexture(0, 0, cam.width, cam.height).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.PLAYER + 4);
     this.stamp = g.make.image({ key: 'deep-light', add: false });
@@ -199,21 +206,39 @@ export class Deep {
   /** the cart's sprite and the light that cuts the darkness, drawn once */
   private static textures(g: GameScene) {
     if (!g.textures.exists('deep-cart')) {
+      // a plank tub on an iron rim, heaped with coal and glowing brimstone; a torch wedged in its back
+      // corner, and a candle stub on the front one whose wax has run down the side
       const rows = [
-        '.......ee.ee........',
-        '.....eEEeeEEe.......',
-        '..oooooooooooooooo..',
-        '..obbbbbbbbbbbbbbo..',
-        '..obBBBBBBBBBBBBbo..',
-        '..oiibbbbbbbbbbiio..',
-        '..obBBBBBBBBBBBBbo..',
-        '..oMMMMMMMMMMMMMMo..',
-        '...oooooooooooooo...',
-        '....oWo......oWo....',
-        '....WwW......WwW....',
-        '....oWo......oWo....',
+        '..F.........................',
+        '.fhF........................',
+        '.fhf........................',
+        '.opo...................F....',
+        '..t...................fhf...',
+        '..t......oooooooo......o....',
+        '..T......oCcCYCCo......xx...',
+        '..t....oCCyYcCCCCco....xX...',
+        '...t..oCcCCCCcCyYCco...xX...',
+        '...T.oCCycCCyCcCCCyco..xX...',
+        '..IiocyCCCcCCCCcCyCCco.xX...',
+        '..otooooooooooooooooooxoox..',
+        '..oIIiIiiiiiiiiIiiiiiixixx..',
+        '..oikkkkkkkkkkkkkkkkkkxkXo..',
+        '...oinbwBnbwBnbwBnbwBnxio...',
+        '...oibbwBbbwBbbwBbbwBbXiX...',
+        '....oibbwBbbwBbbwBbbwBio....',
+        '....oibbwBbbwBbbwBbbwBio....',
+        '....oinbwBnbwBnbwBnbwBio....',
+        '.....oikkkkkkkkkkkkkkio.....',
+        '.....oooooooooooooooooo.....',
+        '.....oWGWo........oWGWo.....',
+        '.....oWWWo........oWWWo.....',
+        '......ooo..........ooo......',
       ];
-      const pal: Record<string, string> = { o: '#120c10', b: '#5a3e2c', B: '#734f36', i: '#8a8f99', M: '#3a2a20', W: '#4a4a52', w: '#9aa0aa', e: '#ff8a30', E: '#ffd070' };
+      const pal: Record<string, string> = {
+        o: '#120c10', I: '#b8bec8', i: '#7a808a', k: '#3a3c44', w: '#4a2a14', b: '#a0602a', B: '#c88440', n: '#8a8f99',
+        G: '#9aa0aa', W: '#2a2a30', C: '#2a242c', c: '#463c46', y: '#e8a830', Y: '#fff0a0',
+        t: '#6a4424', T: '#4a2e18', p: '#2a1a10', F: '#ffd070', f: '#ff8a30', h: '#fff6d0', x: '#f2ecd8', X: '#c8bfa4',
+      };
       const tex = g.textures.createCanvas('deep-cart', rows[0].length, rows.length)!;
       rows.forEach((row, y) =>
         [...row].forEach((ch, x) => {
@@ -348,7 +373,11 @@ export class Deep {
     const bob = this.waiting || this.phase !== 'ride' ? 0 : Math.sin(this.time * 14) * 0.5;
     this.cart.setPosition(c.x, c.y + bob).setFlipX(c.tx < 0);
     const flick = 0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23);
-    this.lantern.setPosition(c.x, c.y - 18).setAlpha(0.55 * flick);
+    // the torch burns at the cart's back corner, the candle at its front (the sprite flips with the rail)
+    const face = c.tx < 0 ? -1 : 1;
+    this.lantern.setPosition(c.x + TORCH_AT[0] * face, c.y + bob + TORCH_AT[1]).setAlpha(0.55 * flick);
+    const flick2 = 0.8 + 0.12 * Math.sin(this.time * 13 + 1) + 0.08 * Math.sin(this.time * 31);
+    this.candle.setPosition(c.x + CANDLE_AT[0] * face, c.y + bob + CANDLE_AT[1]).setAlpha(0.7 * flick2);
 
     this.updateTorches(dt);
     this.updateKegs(dt);
@@ -724,6 +753,7 @@ export class Deep {
     this.stamp.destroy();
     this.cart.destroy();
     this.lantern.destroy();
+    this.candle.destroy();
     this.rails.destroy();
   }
 }

@@ -204,7 +204,7 @@ export const DEEP_UPS: DeepUpDef[] = [
   { id: 'powder', name: 'Powder Horn', icon: 'deep:powder', max: 4, cost: 45, desc: '+1 powder keg carried' },
   { id: 'blast', name: 'Wider Kegs', icon: 'deep:blast', max: 4, cost: 40, desc: 'Powder kegs blast 15% wider' },
   { id: 'charge', name: 'Packed Powder', icon: 'deep:charge', max: 5, cost: 35, desc: 'Powder kegs deal 40% more damage' },
-  { id: 'axle', name: 'Greased Axles', icon: 'deep:axle', max: 3, cost: 40, desc: 'The cart rolls 10% faster' },
+  { id: 'axle', name: 'Greased Axles', icon: 'deep:axle', max: 5, cost: 40, desc: 'The cart rolls 15% faster' },
   { id: 'pick', name: "Prospector's Pick", icon: 'deep:pick', max: 5, cost: 45, desc: '+15% Titanite found' },
 ];
 
@@ -224,7 +224,7 @@ export function deepStats(ups: Partial<Record<DeepUpId, number>>) {
     /** a powder keg's blast radius (px) */
     blastR: 64 * (1 + 0.15 * r('blast')),
     blastDmg: 1 + 0.4 * r('charge'),
-    speedMul: 1 + 0.1 * r('axle'),
+    speedMul: 1 + 0.15 * r('axle'),
     titaniteMul: 1 + 0.15 * r('pick'),
   };
 }
