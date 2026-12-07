@@ -166,6 +166,19 @@ export class FlowField {
     return this.dir[gy * this.n + gx];
   }
 
+  /**
+   * How far the player has to walk (px) to reach a world point: Infinity if it is rock, walled off
+   * (a sealed cache, the far side of a wall) or outside the window.
+   */
+  walkDist(x: number, y: number) {
+    const gx = Math.floor(x / CELL) - this.ox;
+    const gy = Math.floor(y / CELL) - this.oy;
+    if (gx < 0 || gy < 0 || gx >= this.n || gy >= this.n) return Infinity;
+    const i = gy * this.n + gx;
+    const d = this.dist[i];
+    return this.blocked[i] === 1 || d === UNREACHED ? Infinity : (d * CELL) / 10;
+  }
+
   blockedAt(x: number, y: number) {
     const gx = Math.floor(x / CELL) - this.ox;
     const gy = Math.floor(y / CELL) - this.oy;

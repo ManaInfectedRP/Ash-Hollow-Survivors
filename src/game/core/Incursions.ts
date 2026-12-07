@@ -8,6 +8,44 @@ import { enemyIndex } from '../data/enemies';
 import { ach } from '../achievements';
 import { useDeep } from '../deep/deepMeta';
 
+/** can the player walk to (x, y) – and not the long way round, through half the mine? */
+function walkable(g: GameScene, x: number, y: number, room = 0) {
+  const f = g.field;
+  const w = f.walkDist(x, y);
+  const d = Math.hypot(x - g.player.x, y - g.player.y);
+  if (w > d * 2.5 + 80) return false;
+  return !room || (!f.blockedAt(x + room, y) && !f.blockedAt(x - room, y));
+}
+
+/**
+ * Somewhere dMin..dMax px from the player (squashed by `ys` up and down) to put an event, on ground
+ * the player can walk to with `room` px clear either side: never in the rock, nor somewhere a wall
+ * shuts off (a sealed cache, the far side of the Deep's walls). Tries nearer rings if the far ones
+ * are all rock, then the mine's own rail, and at worst puts it at the player's feet.
+ */
+function eventSpot(g: GameScene, dMin: number, dMax: number, ys = 0.8, room = 16): [number, number] {
+  const p = g.player;
+  for (let shrink = 1; shrink > 0.3; shrink *= 0.65)
+    for (let k = 0; k < 24; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = rand(dMin, dMax) * shrink;
+      const x = p.x + Math.cos(a) * d;
+      const y = p.y + Math.sin(a) * d * ys;
+      if (walkable(g, x, y, room)) return [x, y];
+    }
+  // the Deep's tunnel: along the rail, ahead or behind
+  const t = g.deep?.tunnel;
+  if (t) {
+    const s = t.nearestS(p.x, p.y);
+    for (const d of [dMax, dMin, dMin / 2])
+      for (const sign of [1, -1]) {
+        const q = t.pointAt(s + sign * d);
+        if (walkable(g, q.x, q.y, room)) return [q.x, q.y];
+      }
+  }
+  return [p.x, p.y];
+}
+
 /**
  * Random events that tear the world open near the player:
  *
@@ -160,10 +198,8 @@ class Rift implements Incursion {
       const d = rand(120, 170);
       let x = cx + Math.cos(a) * d;
       let y = cy + Math.sin(a) * d * 0.8;
-      for (let k = 0; k < 4 && g.field.blockedAt(x, y); k++) {
-        x += rand(-30, 30);
-        y += rand(-30, 30);
-      }
+      // a hole in the rock (or behind a wall) would pour the dead out where no one can reach them
+      if (!walkable(g, x, y)) [x, y] = eventSpot(g, 120, 170, 0.8, 0);
       const pit = g.add.image(x, y, 'scorch').setTint(0x200008).setScale(0.01).setDepth(DEPTH.TELEGRAPH);
       const ring = g.add.image(x, y, 'ring').setTint(RIFT).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(DEPTH.TELEGRAPH + 1);
       const glow = g.add.image(x, y, 'glow').setTint(RIFT).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(DEPTH.TELEGRAPH + 1);
@@ -332,7 +368,8 @@ class GildedWanderer implements Incursion {
 
   constructor(private g: GameScene) {
     const h = g.horde;
-    const pt = g.director.ringPoint(-40) ?? [g.player.x + 220, g.player.y];
+    let pt = g.director.ringPoint(-40);
+    if (!pt || !walkable(g, pt[0], pt[1])) pt = eventSpot(g, 200, 300, 0.8, 0);
     this.id = h.spawn(enemyIndex('lantern'), pt[0], pt[1], g.director.hpMul * 60, F_GILDED);
     if (this.id >= 0) h.dmgMul[this.id] = 0; // it never fights back
     this.glow = g.add.image(pt[0], pt[1], 'glow').setTint(0xffd040).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.ENEMY - 1);
@@ -444,16 +481,7 @@ class BonfireShrine implements Incursion {
   private static NEED = 2.5;
 
   constructor(private g: GameScene) {
-    const p = g.player;
-    let x = p.x + 240;
-    let y = p.y;
-    for (let k = 0; k < 10; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = rand(230, 320);
-      x = p.x + Math.cos(a) * d;
-      y = p.y + Math.sin(a) * d * 0.8;
-      if (!g.field.blockedAt(x, y) && !g.field.blockedAt(x + 16, y) && !g.field.blockedAt(x - 16, y)) break;
-    }
+    const [x, y] = eventSpot(g, 230, 320);
     this.x = x;
     this.y = y;
     this.zone = g.add.image(x, y, 'disc').setTint(0xff9030).setAlpha(0.18).setScale(BonfireShrine.R / 62).setDepth(DEPTH.TELEGRAPH);
@@ -564,16 +592,7 @@ class BrimstoneVein implements Incursion {
   private static NEED = 2;
 
   constructor(private g: GameScene) {
-    const p = g.player;
-    let x = p.x + 240;
-    let y = p.y;
-    for (let k = 0; k < 10; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = rand(220, 300);
-      x = p.x + Math.cos(a) * d;
-      y = p.y + Math.sin(a) * d * 0.8;
-      if (!g.field.blockedAt(x, y) && !g.field.blockedAt(x + 16, y) && !g.field.blockedAt(x - 16, y)) break;
-    }
+    const [x, y] = eventSpot(g, 220, 300);
     this.x = x;
     this.y = y;
     for (const [dx, dy, s] of [[-8, 2, 1.6], [6, 0, 2], [0, 6, 1.3], [12, 6, 1.1]] as const)
@@ -676,15 +695,7 @@ export class Incursions {
     const minutes = g.director.t / 60;
     if (kind === 'portal') {
       // somewhere on screen, not on top of the player
-      let x = p.x;
-      let y = p.y;
-      for (let k = 0; k < 8; k++) {
-        const a = Math.random() * Math.PI * 2;
-        const d = rand(150, 210);
-        x = p.x + Math.cos(a) * d;
-        y = p.y + Math.sin(a) * d * 0.7;
-        if (!g.field.blockedAt(x, y)) break;
-      }
+      const [x, y] = eventSpot(g, 150, 210, 0.7, 0);
       const total = Math.round((120 + minutes * 25) * mul);
       this.list.push(new VoidPortal(g, x, y, 62, Math.min(total, g.horde.free - 200)));
     } else {
