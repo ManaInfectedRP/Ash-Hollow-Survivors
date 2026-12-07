@@ -9,6 +9,7 @@ import { sfx } from '../systems/Sfx';
 import { SRC_BLAST } from '../weapons/weapons';
 import { ach } from '../achievements';
 import type { Tunnel } from './Tunnel';
+import { Crates, LAMP_BONUS } from './Crates';
 import { cityBossIndex, deepStats, mineBiome, nodeAt, nodeTitanite, omenDef, type DeepNode, type OmenId } from './defs';
 import { isCleared, useDeep, type DeepLoot } from './deepMeta';
 
@@ -70,6 +71,8 @@ export interface DeepRun {
   powder: number;
   /** nodes cleared so far on this expedition */
   nodes: number;
+  /** lantern crates broken on this expedition: each one more light */
+  lamps?: number;
 }
 
 interface Torch {
@@ -112,6 +115,10 @@ export class Deep {
   torches: number;
   powder: number;
   readonly stats = deepStats(useDeep.getState().ups);
+  /** the light the upgrades give, before the expedition's lantern crates */
+  private readonly baseLight = this.stats.lightMul;
+  /** crates, barrels and sacks to break */
+  readonly crates: Crates;
   /** the rail distance nearest the player (px), tracked every frame */
   private playerS = 0;
   private burnAcc = 0;
@@ -162,6 +169,8 @@ export class Deep {
     this.rt = g.add.renderTexture(0, 0, cam.width, cam.height).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.PLAYER + 4);
     this.stamp = g.make.image({ key: 'deep-light', add: false });
     this.placeLoot();
+    this.stats.lightMul = this.baseLight * (1 + LAMP_BONUS * (run.lamps ?? 0));
+    this.crates = new Crates({ g, tunnel, depth: this.depth, addLamp: () => this.addLamp() });
   }
 
   get biome() {
@@ -348,11 +357,22 @@ export class Deep {
     return null;
   }
 
+  /** a lantern crate's oil: the cart (and every torch) burns brighter for the rest of the expedition */
+  private addLamp() {
+    const g = this.g;
+    this.run.lamps = (this.run.lamps ?? 0) + 1;
+    this.stats.lightMul = this.baseLight * (1 + LAMP_BONUS * this.run.lamps);
+    g.toast(`Lantern oil: +${Math.round(LAMP_BONUS * 100 * this.run.lamps)}% light this expedition`);
+    g.fx.ring(this.cart.x, this.cart.y - 8, 10, this.light, 0xffd890, 0.6, 0.6);
+    sfx.chest();
+  }
+
   update(dt: number) {
     const g = this.g;
     const p = g.player;
     const t = this.tunnel;
     this.time += dt;
+    this.crates.update();
     this.playerS = t.nearestS(p.x, p.y, this.playerS);
 
     // ---- the cart rolls while you are near it
@@ -755,5 +775,6 @@ export class Deep {
     this.lantern.destroy();
     this.candle.destroy();
     this.rails.destroy();
+    this.crates.destroy();
   }
 }

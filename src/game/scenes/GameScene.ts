@@ -694,6 +694,8 @@ export class GameScene extends Phaser.Scene {
       h.damage(j, dmg, src, (dx / d) * knock, (dy / d) * knock);
     }
     if (hitBosses) for (const b of this.bosses) if (!b.dead && (b.x - x) ** 2 + (b.y - y) ** 2 < (r + b.def.r) ** 2) b.damage(dmg, src);
+    // the Deep's crates break in any blast or spell's area
+    this.deep?.crates.hit(x, y, r);
     return n;
   }
 

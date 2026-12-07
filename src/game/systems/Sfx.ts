@@ -410,6 +410,13 @@ class Sfx {
     if (!this.gate('bones', 70)) return;
     this.sample('stones', 0.22, 1.5 + Math.random() * 0.3);
   }
+  /** a crate, barrel or sack breaking */
+  crate() {
+    if (!this.gate('crate', 60)) return;
+    this.burst(0.12, 'bandpass', 1400, 500, 0.35, 2);
+    this.tone(220, 90, 0.12, 'triangle', 0.18);
+    this.sample('stones', 0.15, 2.2);
+  }
   splat() {
     if (!this.gate('splat', 90)) return;
     this.burst(0.3, 'lowpass', 900, 120, 0.25);

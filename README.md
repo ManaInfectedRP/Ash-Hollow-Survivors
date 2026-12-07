@@ -234,6 +234,11 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
   walk of the open cells from the start must not reach it, so the crack is the only way in.
   The World reads its open cells instead of placing biome props; the rest is rock, baked with a
   smoothed edge, a cliff face under the walls and lips along their tops (`World.bakeRock`).
+- **Crates** (`src/game/deep/Crates.ts`): 11–18 crates, barrels and sacks along the walls and in some
+  pockets. Walk into one, or catch it in a blast or a spell's area, and it breaks. Plain ones are
+  half empty, the rest hold a few coins or some experience. The marked ones always pay: a red **TNT
+  crate** a powder keg, a **crate of torches** a torch, a **lantern crate** (its glass glows through
+  the dark) +8% light for the rest of the expedition, stacking.
 - **The Ember Cart** (`src/game/deep/Deep.ts`) rolls along the rail at 28 px/s, but only while you are
   within 140 px of it ("the cart waits" otherwise).
 - **The Hollow Dark:** the cart's lantern (150 px) is the safe light. Outside it you gain 3.5 stacks a
