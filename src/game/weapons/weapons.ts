@@ -660,16 +660,26 @@ class ShockNova extends Weapon {
 }
 
 // ------------------------------------------------------------------ Reaper's Sweep
+/**
+ * A spectral scythe blade that runs once round the hero at the sweep's reach. Only the blade and a
+ * thin fading wake are drawn, out on the rim where it hits: however far upgrades push the reach,
+ * the middle (the hero and the horde around it) stays clear to see.
+ */
 class ReaperSweep extends Weapon {
   private t = 0.8;
   private sweeps: { t: number; delay: number; a0: number; dir: number; r: number; dmg: number; id: number; prev: number }[] = [];
-  private img: Phaser.GameObjects.Image;
+  /** the wake, additive */
   private gfx: Phaser.GameObjects.Graphics;
+  /** the blades, solid */
+  private blade: Phaser.GameObjects.Graphics;
   private static DUR = 0.34;
+  /** how much of the circle the blade spans, and its wake at most (radians) */
+  private static SPAN = 0.42;
+  private static WAKE = 1.5;
   constructor(g: GameScene, def: WeaponDef, src: number) {
     super(g, def, src);
-    this.img = g.add.image(0, 0, 'weapon-bone_scythe', 'r0').setDepth(DEPTH.PROJ).setVisible(false);
     this.gfx = g.add.graphics().setDepth(DEPTH.PROJ - 1).setBlendMode(Phaser.BlendModes.ADD);
+    this.blade = g.add.graphics().setDepth(DEPTH.PROJ);
   }
   update(dt: number) {
     const L = this.at.bind(this);
@@ -686,7 +696,7 @@ class ReaperSweep extends Weapon {
       for (let k = 0; k < n; k++) this.sweeps.push({ t: 0, delay: k * 0.22, a0: a0 + k * Math.PI, dir: k % 2 ? -1 : 1, r, dmg, id: nextStamp(), prev: 0 });
     }
     this.gfx.clear();
-    let shown = false;
+    this.blade.clear();
     for (let i = this.sweeps.length - 1; i >= 0; i--) {
       const s = this.sweeps[i];
       if (s.delay > 0) {
@@ -718,31 +728,60 @@ class ReaperSweep extends Weapon {
           b.damage(s.dmg, this.src);
         }
       s.prev = k;
-      // visuals: the scythe at the edge of its arc, a fading crescent behind it
-      const a = s.a0 + s.dir * k * TAU;
-      const deg = (a * 180) / Math.PI;
-      const idx = (((Math.round(deg / 5) % 72) + 72) % 72) | 0;
-      this.img
-        .setVisible(true)
-        .setFrame(`r${idx}`)
-        .setPosition(p.x, p.y - 4)
-        .setScale(s.r / 24);
-      shown = true;
-      const tail = Math.min(k, 0.45) * TAU;
-      for (let w = 0; w < 3; w++) {
-        const rr = s.r * (0.55 + w * 0.2);
-        this.gfx.lineStyle(4 - w, w === 2 ? 0xffffff : 0xd0b8ff, 0.55 - w * 0.12);
-        this.gfx.beginPath();
-        this.gfx.arc(p.x, p.y - 4, rr, a - s.dir * tail, a, s.dir < 0);
-        this.gfx.strokePath();
-      }
+      this.draw(s.a0 + s.dir * k * TAU, s.dir, s.r, k);
       if (k >= 1) this.sweeps.splice(i, 1);
     }
-    if (!shown) this.img.setVisible(false);
   }
+
+  /** the blade with its tip at angle `a` on the rim, and the wake behind it, fading out as the sweep ends */
+  private draw(a: number, dir: number, r: number, k: number) {
+    const p = this.g.player;
+    const cx = p.x;
+    const cy = p.y - 4;
+    const fade = k > 0.82 ? (1 - k) / 0.18 : 1;
+    // the wake: a thin line just inside the rim, brightest at the blade
+    const wake = Math.min(k * Math.PI * 2, ReaperSweep.WAKE);
+    const N = 10;
+    for (let i = 0; i < N; i++) {
+      const f0 = i / N;
+      const f1 = (i + 1) / N;
+      this.gfx.lineStyle(2, 0xd0b8ff, 0.5 * (1 - f0) * fade);
+      this.gfx.beginPath();
+      this.gfx.arc(cx, cy, r - 3, a - dir * wake * f1, a - dir * wake * f0, dir < 0);
+      this.gfx.strokePath();
+    }
+    // the blade: a crescent along the rim, its point leading, thickest a third of the way back,
+    // a few px deep at most whatever the reach
+    const span = Math.min(ReaperSweep.SPAN, 46 / r);
+    const deep = Math.min(9, 4 + r * 0.03);
+    const M = 12;
+    const outer: Phaser.Types.Math.Vector2Like[] = [];
+    const inner: Phaser.Types.Math.Vector2Like[] = [];
+    for (let i = 0; i <= M; i++) {
+      const f = i / M; // 0 at the point, 1 at the heel
+      const ang = a - dir * span * f;
+      const w = deep * Math.sin(Math.PI * Math.min(1, f * 1.6) * 0.5) * (1 - 0.35 * f);
+      outer.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+      inner.push({ x: cx + Math.cos(ang) * (r - w), y: cy + Math.sin(ang) * (r - w) });
+    }
+    const shape = [...outer, ...inner.reverse()];
+    this.blade.fillStyle(0x2a1838, 0.9 * fade);
+    this.blade.fillPoints(shape.map((v) => ({ x: v.x + 1, y: v.y + 1 })), true);
+    this.blade.fillStyle(0xeae2ff, 0.92 * fade);
+    this.blade.fillPoints(shape, true);
+    // a cold edge along the cutting side
+    this.blade.lineStyle(1, 0xffffff, 0.9 * fade);
+    this.blade.beginPath();
+    this.blade.moveTo(outer[0].x, outer[0].y);
+    for (let i = 1; i < outer.length; i++) this.blade.lineTo(outer[i].x, outer[i].y);
+    this.blade.strokePath();
+    this.gfx.fillStyle(0xb89aff, 0.35 * fade);
+    this.gfx.fillCircle(outer[0].x, outer[0].y, 3);
+  }
+
   destroy() {
-    this.img.destroy();
     this.gfx.destroy();
+    this.blade.destroy();
   }
 }
 
