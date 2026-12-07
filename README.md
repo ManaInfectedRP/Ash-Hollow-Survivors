@@ -222,8 +222,10 @@ depth map (or `__surv.bus.emit('deepStart', 'knight', 'normal', 0, 1)`: hero, di
   any node next to one you have cleared.
 - **Each hero keeps its build** between expeditions: the spells, passives and level it brought home.
   The next expedition with that hero starts from them, at full life (the Deep map shows what it carries).
-- **Stakes:** dying (or giving up) loses what the expedition carried (its Titanite, gold and omens) and
-  the hero's kept build, never the skill tree or the nodes cleared. A node cleared before pays half.
+- **Stakes:** dying (or giving up) loses what the expedition carried (its Titanite, gold and omens),
+  the hero's kept build, and the way down: the cleared nodes go dark and the next expedition starts
+  from depth 1. The skill tree, the upgrades and the deepest depth reached stay. A node ever cleared
+  before (lost expedition or not) pays half.
 
 ### One node
 

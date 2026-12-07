@@ -3,7 +3,8 @@ import { DEEP_UPS, OMENS, deepStats, nodeKey, upCost, type DeepUpId, type OmenId
 
 /**
  * What the Ashen Deep keeps between visits (localStorage): Brimstone (the cart's fuel), Titanite (for
- * the upgrades), the upgrades themselves, the nodes cleared on the depth map, the deepest depth, and
+ * the upgrades), the upgrades themselves, the nodes cleared on the depth map (wiped when an
+ * expedition is lost, while those ever cleared are remembered for their half pay), the deepest depth, and
  * the Omens found. An expedition's own loot is only added here when you return to the surface.
  *
  * Each hero's build is kept too: the spells, passives and level it rode home with. The next expedition
@@ -15,7 +16,10 @@ interface Saved {
   brimstone: number;
   titanite: number;
   ups: Partial<Record<DeepUpId, number>>;
+  /** the nodes cleared since the last expedition was lost: where the next one can start */
   cleared: string[];
+  /** every node ever cleared, lost expedition or not: those pay half */
+  ever: string[];
   maxDepth: number;
   omens: Partial<Record<OmenId, number>>;
   /** the Omen armed for the next expedition */
@@ -39,7 +43,7 @@ function validBuild(b: unknown): b is DeepBuild {
 }
 
 /** a new miner starts with a full first tank */
-const FRESH: Saved = { brimstone: 300, titanite: 0, ups: {}, cleared: [], maxDepth: 0, omens: {}, armed: null, builds: {} };
+const FRESH: Saved = { brimstone: 300, titanite: 0, ups: {}, cleared: [], ever: [], maxDepth: 0, omens: {}, armed: null, builds: {} };
 
 function load(): Saved {
   try {
@@ -50,6 +54,7 @@ function load(): Saved {
       titanite: Math.max(0, Math.floor(s.titanite ?? 0)),
       ups: s.ups && typeof s.ups === 'object' ? s.ups : {},
       cleared: Array.isArray(s.cleared) ? s.cleared : [],
+      ever: Array.isArray(s.ever) ? s.ever : Array.isArray(s.cleared) ? s.cleared : [],
       maxDepth: Math.max(0, Math.floor(s.maxDepth ?? 0)),
       omens: s.omens && typeof s.omens === 'object' ? s.omens : {},
       armed: OMENS.some((o) => o.id === s.armed) ? (s.armed as OmenId) : null,
@@ -80,8 +85,10 @@ interface DeepState extends Saved {
   /** Brimstone mined (in the Night or found in the Deep), up to what the bunker holds */
   addFuel: (n: number) => number;
   buyUp: (id: DeepUpId) => boolean;
-  /** a node was cleared (kept even if the expedition is lost) */
+  /** a node was cleared */
   clearNode: (x: number, y: number) => void;
+  /** an expedition was lost (a death, or giving up): the depth map is dark again from depth 1 */
+  loseProgress: () => void;
   /** the expedition made it home */
   bankLoot: (l: DeepLoot) => void;
   arm: (id: OmenId | null) => void;
@@ -98,7 +105,7 @@ interface DeepState extends Saved {
 export const useDeep = create<DeepState>((set, get) => {
   const commit = (patch: Partial<Saved>) => {
     const s = get();
-    const next: Saved = { brimstone: s.brimstone, titanite: s.titanite, ups: s.ups, cleared: s.cleared, maxDepth: s.maxDepth, omens: s.omens, armed: s.armed, builds: s.builds, ...patch };
+    const next: Saved = { brimstone: s.brimstone, titanite: s.titanite, ups: s.ups, cleared: s.cleared, ever: s.ever, maxDepth: s.maxDepth, omens: s.omens, armed: s.armed, builds: s.builds, ...patch };
     save(next);
     set(next);
   };
@@ -129,7 +136,10 @@ export const useDeep = create<DeepState>((set, get) => {
     clearNode: (x, y) => {
       const s = get();
       const k = nodeKey(x, y);
-      commit({ cleared: s.cleared.includes(k) ? s.cleared : [...s.cleared, k], maxDepth: Math.max(s.maxDepth, y) });
+      commit({ cleared: s.cleared.includes(k) ? s.cleared : [...s.cleared, k], ever: s.ever.includes(k) ? s.ever : [...s.ever, k], maxDepth: Math.max(s.maxDepth, y) });
+    },
+    loseProgress: () => {
+      if (get().cleared.length) commit({ cleared: [] });
     },
     bankLoot: (l) => {
       const s = get();
@@ -163,4 +173,5 @@ export const useDeep = create<DeepState>((set, get) => {
   };
 });
 
-export const isCleared = (x: number, y: number) => useDeep.getState().cleared.includes(nodeKey(x, y));
+/** has this node ever been cleared (it pays half)? */
+export const isCleared = (x: number, y: number) => useDeep.getState().ever.includes(nodeKey(x, y));

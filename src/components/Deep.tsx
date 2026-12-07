@@ -87,6 +87,7 @@ export function DeepUpgrades() {
  */
 export function DeepMap({ charId, diff, onBack, onStore }: { charId: string; diff: Difficulty; onBack: () => void; onStore: () => void }) {
   const cleared = useDeep((s) => s.cleared);
+  const ever = useDeep((s) => s.ever);
   const brim = useDeep((s) => s.brimstone);
   const omens = useDeep((s) => s.omens);
   const armed = useDeep((s) => s.armed);
@@ -135,7 +136,7 @@ export function DeepMap({ charId, diff, onBack, onStore }: { charId: string; dif
   const node = nodeAt(sx, sy);
   const cost = travelCost(node, true);
   const can = start.has(sel) && brim >= cost && owned.includes(char.id);
-  const first = !cleared.includes(sel);
+  const first = !ever.includes(sel);
 
   // the map can outgrow its box deep down: keep the selected node in view
   useEffect(() => {
@@ -280,7 +281,7 @@ export function DeepOver() {
     return (
       <div className="modal over deep-over">
         <h2 className="lose">The Deep keeps you</h2>
-        <p className="sub">Depth {r.deep}. What the expedition carried is lost in the dark; the nodes you cleared stay cleared.</p>
+        <p className="sub">Depth {r.deep}. What the expedition carried is lost in the dark, and the way down with it: the next expedition starts from depth 1.</p>
         {loot}
         <div className="actions">
           <button className="btn primary" onClick={() => bus.emit('quit')}>
@@ -298,7 +299,7 @@ export function DeepOver() {
         {neighbours(d.x, d.y).map((n) => {
           const down = n.y > d.y;
           const cost = travelCost(n, down);
-          const first = !useDeep.getState().cleared.includes(n.key);
+          const first = !useDeep.getState().ever.includes(n.key);
           const ti = Math.round(nodeTitanite(n, first) * deepStats(useDeep.getState().ups).titaniteMul);
           const biome = mineBiome(n.biome);
           const short = brim < cost;

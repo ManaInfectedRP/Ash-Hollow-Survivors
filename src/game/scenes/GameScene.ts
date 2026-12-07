@@ -848,7 +848,11 @@ export class GameScene extends Phaser.Scene {
     this.bankedSoFar = this.arsenal.gold;
     // the Deep only takes what you carried (the build the hero brought down with it): the skill tree
     // was never at stake there
-    if (this.deep) useDeep.getState().loseBuild(this.player.char.id);
+    if (this.deep) {
+      useDeep.getState().loseBuild(this.player.char.id);
+      // and the way down: the next expedition starts from depth 1 again
+      useDeep.getState().loseProgress();
+    }
     const ranks = this.deep ? 0 : useMeta.getState().lose(this.player.char.id);
     return { gold, ranks };
   }
